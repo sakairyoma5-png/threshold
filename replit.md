@@ -58,6 +58,15 @@ Japanese-language demand-driven cultural experience platform where events are cr
 - No Stripe/payment integration yet (deferred)
 
 ## Recent Changes
+- 2026-02-13: Japanese text revision (natural language)
+  - Replaced all AI-sounding/poetic Japanese with natural everyday language
+  - Page titles: 夜を探す→イベント, AIが夜を提案→おすすめ, この夜を生みたい→リクエスト
+  - Mood labels: 静かな没入→じっくり没入, 偶然に出会いたい→新しい発見, etc.
+  - Status labels: 成立→開催決定, 成立候補→承認済み
+  - All toast messages, button labels, empty states updated
+  - Added global Footer component with categorized links (体験を探す/リクエスト/アカウント/THRESHOLDとは)
+  - Page subtitles now explain how each feature works
+  - MoodSelector heading: 今夜のあなたに近いものは？→今の気分は？
 - 2026-02-13: WISH system implementation
   - Added wishes and wish_votes tables with unique vote constraint
   - User role system (user/venue/admin) on users table
@@ -65,7 +74,7 @@ Japanese-language demand-driven cultural experience platform where events are cr
   - Wishes page with voting UI and wish creation dialog
   - Venue dashboard with demand ranking and event creation from wishes
   - Admin WISH curation tab (approve/reject wishes)
-  - Navbar updated with "夜を願う" link and venue dashboard in user menu
+  - Navbar updated with "リクエスト" link and venue dashboard in user menu
   - Notification flow: wish approved/realized → voters notified
   - Seed data: 8 wishes (3 approved, 5 pending)
 - 2026-02-13: Initial full implementation

@@ -165,7 +165,7 @@ export default function Wishes() {
                         <FormItem>
                           <FormLabel className="font-body text-sm">テーマ名（任意）</FormLabel>
                           <FormControl>
-                            <Input {...field} placeholder="例: 報われなかった愛の夜" className="font-body" data-testid="input-wish-theme" />
+                            <Input {...field} placeholder="例: 春の夜のジャズ" className="font-body" data-testid="input-wish-theme" />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
