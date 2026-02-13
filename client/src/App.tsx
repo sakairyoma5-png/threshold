@@ -9,6 +9,7 @@ import { Footer } from "@/components/footer";
 import { MobileBottomNav } from "@/components/mobile-bottom-nav";
 import { useAuth } from "@/hooks/use-auth";
 import Landing from "@/pages/landing";
+import Home from "@/pages/home";
 import Events from "@/pages/events";
 import EventDetail from "@/pages/event-detail";
 import Discover from "@/pages/discover";
@@ -39,7 +40,7 @@ function HomePage() {
     return <Landing />;
   }
 
-  return <Events />;
+  return <Home />;
 }
 
 function Router() {
