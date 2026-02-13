@@ -21,9 +21,9 @@ export function Navbar() {
 
   const navLinks = [
     { href: "/", label: "ホーム" },
-    { href: "/events", label: "体験を探す" },
-    { href: "/wishes", label: "夜を願う" },
-    { href: "/discover", label: "AIが提案" },
+    { href: "/events", label: "イベント" },
+    { href: "/wishes", label: "リクエスト" },
+    { href: "/discover", label: "おすすめ" },
   ];
 
   return (

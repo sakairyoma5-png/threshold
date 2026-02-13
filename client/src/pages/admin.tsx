@@ -107,7 +107,7 @@ export default function Admin() {
       return apiRequest("PATCH", `/api/admin/wishes/${id}/status`, { status });
     },
     onSuccess: (_, { status }) => {
-      toast({ title: status === "approved" ? "成立候補に承認しました" : "見送りにしました" });
+      toast({ title: status === "approved" ? "承認しました" : "見送りにしました" });
       queryClient.invalidateQueries({ queryKey: ["/api/wishes"] });
       queryClient.invalidateQueries({ queryKey: ["/api/wishes/approved"] });
     },
@@ -172,19 +172,19 @@ export default function Admin() {
             <h1 className="font-display text-3xl font-bold tracking-wider text-foreground" data-testid="text-admin-title">
               管理画面
             </h1>
-            <p className="font-body text-sm text-muted-foreground" data-testid="text-admin-subtitle">イベントと欲望の編集</p>
+            <p className="font-body text-sm text-muted-foreground" data-testid="text-admin-subtitle">イベントとリクエストの管理</p>
           </div>
 
           <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
             <DialogTrigger asChild>
               <Button data-testid="button-create-event">
                 <Plus className="w-4 h-4 mr-2" />
-                夜を作る
+                イベントを作成
               </Button>
             </DialogTrigger>
             <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
               <DialogHeader>
-                <DialogTitle className="font-display tracking-wider" data-testid="text-dialog-title">新しい夜を作る</DialogTitle>
+                <DialogTitle className="font-display tracking-wider" data-testid="text-dialog-title">新しいイベントを作成</DialogTitle>
               </DialogHeader>
               <Form {...form}>
                 <form
@@ -379,7 +379,7 @@ export default function Admin() {
                       キャンセル
                     </Button>
                     <Button type="submit" disabled={createMutation.isPending} data-testid="button-submit-event">
-                      {createMutation.isPending ? "作成中..." : "夜を作る"}
+                      {createMutation.isPending ? "作成中..." : "作成する"}
                     </Button>
                   </div>
                 </form>
@@ -393,7 +393,7 @@ export default function Admin() {
             { label: "アクティブなイベント", value: activeEvents, icon: Calendar, testId: "stat-active-events" },
             { label: "総予約数", value: totalBookings, icon: Ticket, testId: "stat-total-bookings" },
             { label: "総売上", value: `¥${totalRevenue.toLocaleString()}`, icon: TrendingUp, testId: "stat-total-revenue" },
-            { label: "審査待ちWISH", value: pendingWishCount, icon: Heart, testId: "stat-pending-wishes" },
+            { label: "審査待ちリクエスト", value: pendingWishCount, icon: Heart, testId: "stat-pending-wishes" },
           ].map((stat) => (
             <Card key={stat.label} className="p-4" data-testid={stat.testId}>
               <div className="flex items-center justify-between gap-2">
@@ -424,7 +424,7 @@ export default function Admin() {
             data-testid="tab-wishes"
           >
             <Heart className="w-3.5 h-3.5 mr-1.5" />
-            WISH編集
+            リクエスト審査
             {pendingWishCount > 0 && (
               <Badge variant="secondary" className="ml-1.5 text-xs">{pendingWishCount}</Badge>
             )}
@@ -493,7 +493,7 @@ export default function Admin() {
                           </>
                         )}
                         {wish.status === "approved" && (
-                          <Badge className="text-xs bg-primary/20 text-primary border-primary/30">成立候補</Badge>
+                          <Badge className="text-xs bg-primary/20 text-primary border-primary/30">承認済み</Badge>
                         )}
                         {wish.status === "realized" && (
                           <Badge className="text-xs">実現済み</Badge>
@@ -506,7 +506,7 @@ export default function Admin() {
             ) : (
               <div className="text-center py-12" data-testid="text-no-wishes-admin">
                 <Heart className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
-                <p className="font-body text-sm text-muted-foreground">WISHはまだありません</p>
+                <p className="font-body text-sm text-muted-foreground">リクエストはまだありません</p>
               </div>
             )}
           </div>

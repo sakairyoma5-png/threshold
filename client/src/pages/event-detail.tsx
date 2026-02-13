@@ -42,7 +42,7 @@ export default function EventDetail() {
       });
     },
     onSuccess: () => {
-      toast({ title: "予約完了", description: "今夜が、あなたの夜になりました。" });
+      toast({ title: "予約完了", description: "予約を受け付けました。" });
       queryClient.invalidateQueries({ queryKey: ["/api/events", params.id] });
       queryClient.invalidateQueries({ queryKey: ["/api/bookings"] });
     },
@@ -79,7 +79,7 @@ export default function EventDetail() {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-center">
-          <h2 className="font-display text-2xl font-bold text-foreground mb-2">夜が見つかりません</h2>
+          <h2 className="font-display text-2xl font-bold text-foreground mb-2">イベントが見つかりません</h2>
           <Button variant="outline" onClick={() => navigate("/events")}>戻る</Button>
         </div>
       </div>
@@ -92,9 +92,9 @@ export default function EventDetail() {
   });
 
   const tiers = [
-    { key: "standard", label: "STANDARD", price: event.standardPrice, seats: event.standardSeats, desc: "少し良い夜" },
-    ...(event.premiumPrice ? [{ key: "premium", label: "PREMIUM", price: event.premiumPrice, seats: event.premiumSeats || 0, desc: "静かで知的な空間" }] : []),
-    ...(event.vipPrice ? [{ key: "vip", label: "VIP", price: event.vipPrice, seats: event.vipSeats || 0, desc: "最も濃密な体験" }] : []),
+    { key: "standard", label: "STANDARD", price: event.standardPrice, seats: event.standardSeats, desc: "一般席" },
+    ...(event.premiumPrice ? [{ key: "premium", label: "PREMIUM", price: event.premiumPrice, seats: event.premiumSeats || 0, desc: "良い席で、より快適に" }] : []),
+    ...(event.vipPrice ? [{ key: "vip", label: "VIP", price: event.vipPrice, seats: event.vipSeats || 0, desc: "特別席・限定特典つき" }] : []),
   ];
 
   return (
@@ -177,7 +177,7 @@ export default function EventDetail() {
 
               <div>
                 <h2 className="font-display text-xl font-semibold tracking-wide text-foreground mb-4">
-                  この夜について
+                  イベントについて
                 </h2>
                 <p className="font-body text-sm text-muted-foreground leading-relaxed whitespace-pre-wrap">
                   {event.description}
@@ -217,7 +217,7 @@ export default function EventDetail() {
               <Card className="p-6 space-y-6">
                 <div>
                   <h3 className="font-display text-lg font-semibold tracking-wide text-foreground mb-4">
-                    {isMet ? "今夜が、この都市に生まれました。" : "成立まで"}
+                    {isMet ? "開催決定！" : "開催まであと少し"}
                   </h3>
                   <ThresholdProgress current={event.currentAttendees} target={event.minAttendees} />
                 </div>
