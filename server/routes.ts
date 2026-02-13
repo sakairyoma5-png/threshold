@@ -5,6 +5,7 @@ import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integra
 import { insertEventSchema, insertBookingSchema, insertWishSchema } from "@shared/schema";
 import { z } from "zod";
 import OpenAI from "openai";
+import { registerChatRoutes } from "./replit_integrations/chat";
 
 const openai = new OpenAI({
   apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
@@ -32,6 +33,7 @@ export async function registerRoutes(
 ): Promise<Server> {
   await setupAuth(app);
   registerAuthRoutes(app);
+  registerChatRoutes(app);
 
   app.get("/api/events", async (req, res) => {
     try {
@@ -428,11 +430,9 @@ export async function registerRoutes(
         messages: [
           {
             role: "system",
-            content: `あなたはTHRESHOLDという需要成立型カルチャープラットフォームのAIコンシェルジュです。
-ユーザーの気分に合わせて、今夜の体験を提案してください。
-詩的で、少し神秘的な口調で、2-3文で提案してください。
-演出装置として振る舞い、世界観を壊さないでください。
-「あなた」を主語に使ってください。`,
+            content: `あなたはTHRESHOLDというカルチャーイベントプラットフォームのAIアシスタントです。
+ユーザーの気分に合わせて、イベントを2-3文で提案してください。
+親しみやすいですます調で、なぜその気分に合うかを簡潔に説明してください。`,
           },
           {
             role: "user",
@@ -447,7 +447,7 @@ ${eventSummary || "現在利用可能なイベントはありません。"}
         max_completion_tokens: 256,
       });
 
-      const message = completion.choices[0]?.message?.content || "今夜、あなたに合う体験を探しています...";
+      const message = completion.choices[0]?.message?.content || "あなたに合ったイベントを探しています...";
 
       res.json({
         message,
@@ -457,7 +457,7 @@ ${eventSummary || "現在利用可能なイベントはありません。"}
       console.error("Error AI suggest:", error);
       const fallbackEvents = await storage.getEventsByMood(req.body.mood || "immersion");
       res.json({
-        message: "あなたは今、内側に潜る夜を求めています。静寂の中で、自分と向き合う時間がここにあります。",
+        message: "おすすめのイベントをピックアップしました。気になるものがあれば、ぜひチェックしてみてください。",
         events: fallbackEvents.slice(0, 3),
       });
     }

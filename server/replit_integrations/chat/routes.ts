@@ -1,14 +1,39 @@
 import type { Express, Request, Response } from "express";
 import OpenAI from "openai";
+import { z } from "zod";
 import { chatStorage } from "./storage";
+import { storage } from "../../storage";
+
+const createConversationSchema = z.object({
+  title: z.string().max(200).optional(),
+});
+
+const sendMessageSchema = z.object({
+  content: z.string().min(1).max(2000),
+});
 
 const openai = new OpenAI({
   apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
   baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
 });
 
+const SYSTEM_PROMPT = `あなたはTHRESHOLDというカルチャーイベントプラットフォームのAIアシスタントです。
+ユーザーと自然な会話をしながら、ぴったりのイベントを提案してください。
+
+あなたの役割：
+- ユーザーの話（最近気になった映画、音楽、悩み、気分など）を聞いて共感する
+- 会話の内容から、合いそうなイベントを提案する
+- 親しみやすく、カジュアルな敬語で話す（ですます調）
+- 回答は簡潔に（3-5文程度）
+- イベントを提案するときは、なぜそのイベントが合いそうかも一言添える
+
+重要なルール：
+- 提案するイベントは、下記の「利用可能なイベント一覧」に含まれるものだけ
+- イベントを提案するとき、タイトルは「」で囲んで正確に書く
+- 利用可能なイベントがない場合は、正直に伝えつつ、リクエスト機能を案内する
+- ユーザーが具体的な話をしていなければ、まず好みや気分を聞いてみる`;
+
 export function registerChatRoutes(app: Express): void {
-  // Get all conversations
   app.get("/api/conversations", async (req: Request, res: Response) => {
     try {
       const conversations = await chatStorage.getAllConversations();
@@ -19,7 +44,6 @@ export function registerChatRoutes(app: Express): void {
     }
   });
 
-  // Get single conversation with messages
   app.get("/api/conversations/:id", async (req: Request, res: Response) => {
     try {
       const id = parseInt(req.params.id);
@@ -35,11 +59,13 @@ export function registerChatRoutes(app: Express): void {
     }
   });
 
-  // Create new conversation
   app.post("/api/conversations", async (req: Request, res: Response) => {
     try {
-      const { title } = req.body;
-      const conversation = await chatStorage.createConversation(title || "New Chat");
+      const parsed = createConversationSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid request" });
+      }
+      const conversation = await chatStorage.createConversation(parsed.data.title || "新しい相談");
       res.status(201).json(conversation);
     } catch (error) {
       console.error("Error creating conversation:", error);
@@ -47,7 +73,6 @@ export function registerChatRoutes(app: Express): void {
     }
   });
 
-  // Delete conversation
   app.delete("/api/conversations/:id", async (req: Request, res: Response) => {
     try {
       const id = parseInt(req.params.id);
@@ -59,55 +84,68 @@ export function registerChatRoutes(app: Express): void {
     }
   });
 
-  // Send message and get AI response (streaming)
   app.post("/api/conversations/:id/messages", async (req: Request, res: Response) => {
     try {
       const conversationId = parseInt(req.params.id);
-      const { content } = req.body;
+      const parsed = sendMessageSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "メッセージを入力してください" });
+      }
+      const { content } = parsed.data;
 
-      // Save user message
       await chatStorage.createMessage(conversationId, "user", content);
 
-      // Get conversation history for context
-      const messages = await chatStorage.getMessagesByConversation(conversationId);
-      const chatMessages = messages.map((m) => ({
-        role: m.role as "user" | "assistant",
-        content: m.content,
-      }));
+      const allMessages = await chatStorage.getMessagesByConversation(conversationId);
+      const allEvents = await storage.getEvents();
 
-      // Set up SSE
+      const eventSummary = allEvents.map((e) => {
+        const progress = Math.round((e.currentAttendees / e.minAttendees) * 100);
+        return `- 「${e.title}」: ${e.venue} / ${new Date(e.date).toLocaleDateString("ja-JP")} / ¥${e.standardPrice}〜 / 達成率${progress}% / ジャンル: ${e.mood}`;
+      }).join("\n");
+
+      const systemMessage = `${SYSTEM_PROMPT}\n\n【利用可能なイベント一覧】\n${eventSummary || "現在利用可能なイベントはありません。リクエスト機能で「こんな体験がしたい」を投稿できることをユーザーに伝えてください。"}`;
+
+      const chatMessages: Array<{role: "system" | "user" | "assistant", content: string}> = [
+        { role: "system", content: systemMessage },
+        ...allMessages.map((m) => ({
+          role: m.role as "user" | "assistant",
+          content: m.content,
+        })),
+      ];
+
       res.setHeader("Content-Type", "text/event-stream");
       res.setHeader("Cache-Control", "no-cache");
       res.setHeader("Connection", "keep-alive");
 
-      // Stream response from OpenAI
       const stream = await openai.chat.completions.create({
-        model: "gpt-5.1",
+        model: "gpt-5.2",
         messages: chatMessages,
         stream: true,
-        max_completion_tokens: 2048,
+        max_completion_tokens: 512,
       });
 
       let fullResponse = "";
 
       for await (const chunk of stream) {
-        const content = chunk.choices[0]?.delta?.content || "";
-        if (content) {
-          fullResponse += content;
-          res.write(`data: ${JSON.stringify({ content })}\n\n`);
+        const text = chunk.choices[0]?.delta?.content || "";
+        if (text) {
+          fullResponse += text;
+          res.write(`data: ${JSON.stringify({ content: text })}\n\n`);
         }
       }
 
-      // Save assistant message
       await chatStorage.createMessage(conversationId, "assistant", fullResponse);
 
-      res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+      const suggestedEvents = allEvents.filter((e) =>
+        fullResponse.includes(e.title)
+      );
+
+      res.write(`data: ${JSON.stringify({ done: true, suggestedEvents })}\n\n`);
       res.end();
     } catch (error) {
       console.error("Error sending message:", error);
-      // Check if headers already sent (SSE streaming started)
       if (res.headersSent) {
-        res.write(`data: ${JSON.stringify({ error: "Failed to send message" })}\n\n`);
+        res.write(`data: ${JSON.stringify({ error: "メッセージの送信に失敗しました" })}\n\n`);
         res.end();
       } else {
         res.status(500).json({ error: "Failed to send message" });
@@ -115,4 +153,3 @@ export function registerChatRoutes(app: Express): void {
     }
   });
 }
-
