@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { Plus, Calendar, Users, TrendingUp, Ticket } from "lucide-react";
+import { Plus, Calendar, Users, TrendingUp, Ticket, Heart, Check, X as XIcon } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -18,8 +18,8 @@ import { z } from "zod";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { MOOD_LABELS, STATUS_LABELS } from "@/lib/constants";
-import type { Event, Booking } from "@shared/models/threshold";
+import { MOOD_LABELS, STATUS_LABELS, WISH_CATEGORY_LABELS, WISH_STATUS_LABELS } from "@/lib/constants";
+import type { Event, Booking, Wish } from "@shared/models/threshold";
 
 const createEventSchema = z.object({
   title: z.string().min(1, "タイトルは必須です"),
@@ -53,6 +53,7 @@ export default function Admin() {
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
   const { toast } = useToast();
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<"events" | "wishes">("events");
 
   useEffect(() => {
     document.title = "管理画面 - THRESHOLD";
@@ -94,6 +95,25 @@ export default function Admin() {
   const { data: allBookings } = useQuery<Booking[]>({
     queryKey: ["/api/admin/bookings"],
     enabled: isAuthenticated,
+  });
+
+  const { data: allWishes, isLoading: wishesLoading } = useQuery<Wish[]>({
+    queryKey: ["/api/wishes"],
+    enabled: isAuthenticated,
+  });
+
+  const wishStatusMutation = useMutation({
+    mutationFn: async ({ id, status }: { id: number; status: string }) => {
+      return apiRequest("PATCH", `/api/admin/wishes/${id}/status`, { status });
+    },
+    onSuccess: (_, { status }) => {
+      toast({ title: status === "approved" ? "成立候補に承認しました" : "見送りにしました" });
+      queryClient.invalidateQueries({ queryKey: ["/api/wishes"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/wishes/approved"] });
+    },
+    onError: () => {
+      toast({ title: "エラー", variant: "destructive" });
+    },
   });
 
   const createMutation = useMutation({
@@ -142,16 +162,17 @@ export default function Admin() {
   const totalRevenue = allBookings?.reduce((sum, b) => sum + b.totalPrice, 0) || 0;
   const totalBookings = allBookings?.length || 0;
   const activeEvents = events?.filter((e) => e.status === "open" || e.status === "threshold_met").length || 0;
+  const pendingWishCount = allWishes?.filter((w) => w.status === "pending").length || 0;
 
   return (
     <div className="min-h-screen bg-background">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
-        <div className="flex items-center justify-between gap-4 mb-8 flex-wrap">
+        <div className="flex items-center justify-between gap-4 mb-6 flex-wrap">
           <div>
             <h1 className="font-display text-3xl font-bold tracking-wider text-foreground" data-testid="text-admin-title">
               管理画面
             </h1>
-            <p className="font-body text-sm text-muted-foreground" data-testid="text-admin-subtitle">イベントと予約の管理</p>
+            <p className="font-body text-sm text-muted-foreground" data-testid="text-admin-subtitle">イベントと欲望の編集</p>
           </div>
 
           <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
@@ -367,11 +388,12 @@ export default function Admin() {
           </Dialog>
         </div>
 
-        <div className="grid sm:grid-cols-3 gap-4 mb-8">
+        <div className="grid sm:grid-cols-4 gap-4 mb-8">
           {[
             { label: "アクティブなイベント", value: activeEvents, icon: Calendar, testId: "stat-active-events" },
             { label: "総予約数", value: totalBookings, icon: Ticket, testId: "stat-total-bookings" },
             { label: "総売上", value: `¥${totalRevenue.toLocaleString()}`, icon: TrendingUp, testId: "stat-total-revenue" },
+            { label: "審査待ちWISH", value: pendingWishCount, icon: Heart, testId: "stat-pending-wishes" },
           ].map((stat) => (
             <Card key={stat.label} className="p-4" data-testid={stat.testId}>
               <div className="flex items-center justify-between gap-2">
@@ -385,6 +407,113 @@ export default function Admin() {
           ))}
         </div>
 
+        <div className="flex items-center gap-2 mb-6">
+          <Button
+            variant={activeTab === "events" ? "default" : "outline"}
+            size="sm"
+            onClick={() => setActiveTab("events")}
+            data-testid="tab-events"
+          >
+            <Calendar className="w-3.5 h-3.5 mr-1.5" />
+            イベント
+          </Button>
+          <Button
+            variant={activeTab === "wishes" ? "default" : "outline"}
+            size="sm"
+            onClick={() => setActiveTab("wishes")}
+            data-testid="tab-wishes"
+          >
+            <Heart className="w-3.5 h-3.5 mr-1.5" />
+            WISH編集
+            {pendingWishCount > 0 && (
+              <Badge variant="secondary" className="ml-1.5 text-xs">{pendingWishCount}</Badge>
+            )}
+          </Button>
+        </div>
+
+        {activeTab === "wishes" && (
+          <div className="mb-8">
+            {wishesLoading ? (
+              <div className="space-y-3">
+                {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-20 rounded-md" />)}
+              </div>
+            ) : allWishes && allWishes.length > 0 ? (
+              <div className="space-y-3">
+                {allWishes.map((wish) => (
+                  <Card key={wish.id} className="p-4" data-testid={`admin-wish-${wish.id}`}>
+                    <div className="flex items-center justify-between gap-4 flex-wrap">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h3 className="font-display text-sm font-semibold tracking-wide text-foreground" data-testid={`text-admin-wish-title-${wish.id}`}>
+                            {wish.title}
+                          </h3>
+                          <Badge variant="secondary" className="text-xs">
+                            {WISH_CATEGORY_LABELS[wish.category]}
+                          </Badge>
+                          <Badge
+                            variant={wish.status === "approved" ? "default" : wish.status === "rejected" ? "destructive" : "secondary"}
+                            className="text-xs"
+                            data-testid={`badge-admin-wish-status-${wish.id}`}
+                          >
+                            {WISH_STATUS_LABELS[wish.status]}
+                          </Badge>
+                        </div>
+                        {wish.themeName && (
+                          <p className="font-body text-xs text-primary/80 mt-0.5 italic">{wish.themeName}</p>
+                        )}
+                        {wish.description && (
+                          <p className="font-body text-xs text-muted-foreground mt-1 line-clamp-2">{wish.description}</p>
+                        )}
+                        <p className="font-body text-xs text-muted-foreground mt-1">
+                          {wish.voteCount}票 {wish.mood && `/ ${MOOD_LABELS[wish.mood]}`}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {wish.status === "pending" && (
+                          <>
+                            <Button
+                              size="sm"
+                              onClick={() => wishStatusMutation.mutate({ id: wish.id, status: "approved" })}
+                              disabled={wishStatusMutation.isPending}
+                              data-testid={`button-approve-${wish.id}`}
+                            >
+                              <Check className="w-3.5 h-3.5 mr-1" />
+                              承認
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => wishStatusMutation.mutate({ id: wish.id, status: "rejected" })}
+                              disabled={wishStatusMutation.isPending}
+                              data-testid={`button-reject-${wish.id}`}
+                            >
+                              <XIcon className="w-3.5 h-3.5 mr-1" />
+                              見送り
+                            </Button>
+                          </>
+                        )}
+                        {wish.status === "approved" && (
+                          <Badge className="text-xs bg-primary/20 text-primary border-primary/30">成立候補</Badge>
+                        )}
+                        {wish.status === "realized" && (
+                          <Badge className="text-xs">実現済み</Badge>
+                        )}
+                      </div>
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            ) : (
+              <div className="text-center py-12" data-testid="text-no-wishes-admin">
+                <Heart className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
+                <p className="font-body text-sm text-muted-foreground">WISHはまだありません</p>
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === "events" && (
+        <>
         <h2 className="font-display text-xl font-semibold tracking-wide text-foreground mb-4" data-testid="text-events-heading">
           イベント一覧
         </h2>
@@ -439,6 +568,8 @@ export default function Admin() {
             <Calendar className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
             <p className="font-body text-sm text-muted-foreground">イベントはまだありません</p>
           </div>
+        )}
+        </>
         )}
       </div>
     </div>

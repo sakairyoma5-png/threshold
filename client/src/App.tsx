@@ -10,6 +10,8 @@ import Landing from "@/pages/landing";
 import Events from "@/pages/events";
 import EventDetail from "@/pages/event-detail";
 import Discover from "@/pages/discover";
+import Wishes from "@/pages/wishes";
+import Venue from "@/pages/venue";
 import MyPage from "@/pages/mypage";
 import Admin from "@/pages/admin";
 import Notifications from "@/pages/notifications";
@@ -45,6 +47,8 @@ function Router() {
       <Route path="/events" component={Events} />
       <Route path="/events/:id" component={EventDetail} />
       <Route path="/discover" component={Discover} />
+      <Route path="/wishes" component={Wishes} />
+      <Route path="/venue" component={Venue} />
       <Route path="/mypage" component={MyPage} />
       <Route path="/admin" component={Admin} />
       <Route path="/notifications" component={Notifications} />

@@ -1,5 +1,5 @@
 import { sql, relations } from "drizzle-orm";
-import { pgTable, serial, text, varchar, integer, boolean, timestamp, real, pgEnum } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, varchar, integer, boolean, timestamp, real, pgEnum, uniqueIndex } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { users } from "./auth";
@@ -8,6 +8,8 @@ export const eventStatusEnum = pgEnum("event_status", ["draft", "open", "thresho
 export const moodEnum = pgEnum("mood", ["immersion", "serendipity", "liberation", "contemplation", "solitude"]);
 export const ticketTierEnum = pgEnum("ticket_tier", ["standard", "premium", "vip"]);
 export const bookingStatusEnum = pgEnum("booking_status", ["pending", "confirmed", "cancelled", "refunded"]);
+export const wishStatusEnum = pgEnum("wish_status", ["pending", "approved", "rejected", "realized"]);
+export const wishCategoryEnum = pgEnum("wish_category", ["film", "music", "art", "food", "reading", "experience"]);
 
 export const events = pgTable("events", {
   id: serial("id").primaryKey(),
@@ -147,6 +149,52 @@ export const insertEventFoodMappingSchema = createInsertSchema(eventFoodMappings
   id: true,
 });
 
+export const wishes = pgTable("wishes", {
+  id: serial("id").primaryKey(),
+  title: text("title").notNull(),
+  description: text("description"),
+  category: wishCategoryEnum("category").notNull(),
+  mood: moodEnum("mood"),
+  themeName: text("theme_name"),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  status: wishStatusEnum("status").notNull().default("pending"),
+  voteCount: integer("vote_count").notNull().default(1),
+  realizedEventId: integer("realized_event_id").references(() => events.id),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const wishVotes = pgTable("wish_votes", {
+  id: serial("id").primaryKey(),
+  wishId: integer("wish_id").notNull().references(() => wishes.id),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (table) => [
+  uniqueIndex("wish_votes_user_wish_idx").on(table.userId, table.wishId),
+]);
+
+export const wishesRelations = relations(wishes, ({ one, many }) => ({
+  user: one(users, { fields: [wishes.userId], references: [users.id] }),
+  realizedEvent: one(events, { fields: [wishes.realizedEventId], references: [events.id] }),
+  votes: many(wishVotes),
+}));
+
+export const wishVotesRelations = relations(wishVotes, ({ one }) => ({
+  wish: one(wishes, { fields: [wishVotes.wishId], references: [wishes.id] }),
+  user: one(users, { fields: [wishVotes.userId], references: [users.id] }),
+}));
+
+export const insertWishSchema = createInsertSchema(wishes).omit({
+  id: true,
+  voteCount: true,
+  realizedEventId: true,
+  createdAt: true,
+});
+
+export const insertWishVoteSchema = createInsertSchema(wishVotes).omit({
+  id: true,
+  createdAt: true,
+});
+
 export type Event = typeof events.$inferSelect;
 export type InsertEvent = z.infer<typeof insertEventSchema>;
 export type Booking = typeof bookings.$inferSelect;
@@ -159,3 +207,7 @@ export type FoodVendor = typeof foodVendors.$inferSelect;
 export type InsertFoodVendor = z.infer<typeof insertFoodVendorSchema>;
 export type EventFoodMapping = typeof eventFoodMappings.$inferSelect;
 export type InsertEventFoodMapping = z.infer<typeof insertEventFoodMappingSchema>;
+export type Wish = typeof wishes.$inferSelect;
+export type InsertWish = z.infer<typeof insertWishSchema>;
+export type WishVote = typeof wishVotes.$inferSelect;
+export type InsertWishVote = z.infer<typeof insertWishVoteSchema>;

@@ -36,3 +36,28 @@ export const MOOD_LABELS: Record<string, string> = {
   contemplation: "思索の夜",
   solitude: "孤独の夜",
 };
+
+export const WISH_CATEGORIES = [
+  { id: "film", label: "映画", icon: "film" },
+  { id: "music", label: "音楽", icon: "music" },
+  { id: "art", label: "アート", icon: "palette" },
+  { id: "food", label: "食", icon: "utensils-crossed" },
+  { id: "reading", label: "言葉", icon: "book-open" },
+  { id: "experience", label: "体験", icon: "sparkles" },
+] as const;
+
+export const WISH_CATEGORY_LABELS: Record<string, string> = {
+  film: "映画",
+  music: "音楽",
+  art: "アート",
+  food: "食",
+  reading: "言葉",
+  experience: "体験",
+};
+
+export const WISH_STATUS_LABELS: Record<string, string> = {
+  pending: "審査中",
+  approved: "成立候補",
+  rejected: "見送り",
+  realized: "実現済み",
+};

@@ -22,6 +22,7 @@ export function Navbar() {
   const navLinks = [
     { href: "/", label: "ホーム" },
     { href: "/events", label: "体験を探す" },
+    { href: "/wishes", label: "夜を願う" },
     { href: "/discover", label: "AIが提案" },
   ];
 
@@ -88,6 +89,11 @@ export function Navbar() {
                       <DropdownMenuItem data-testid="link-mypage" className="cursor-pointer">
                         <User className="w-4 h-4 mr-2" />
                         マイページ
+                      </DropdownMenuItem>
+                    </Link>
+                    <Link href="/venue">
+                      <DropdownMenuItem data-testid="link-venue" className="cursor-pointer">
+                        店舗ダッシュボード
                       </DropdownMenuItem>
                     </Link>
                     <Link href="/admin">

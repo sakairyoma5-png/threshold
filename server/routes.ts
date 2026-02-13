@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
-import { insertEventSchema, insertBookingSchema } from "@shared/schema";
+import { insertEventSchema, insertBookingSchema, insertWishSchema } from "@shared/schema";
 import { z } from "zod";
 import OpenAI from "openai";
 
@@ -212,6 +212,190 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error marking notification read:", error);
       res.status(500).json({ error: "Failed to mark notification read" });
+    }
+  });
+
+  app.get("/api/wishes", async (req, res) => {
+    try {
+      const status = req.query.status as string | undefined;
+      const wishes = await storage.getWishes(status);
+      res.json(wishes);
+    } catch (error) {
+      console.error("Error fetching wishes:", error);
+      res.status(500).json({ error: "Failed to fetch wishes" });
+    }
+  });
+
+  app.get("/api/wishes/approved", async (req, res) => {
+    try {
+      const wishes = await storage.getApprovedWishes();
+      res.json(wishes);
+    } catch (error) {
+      console.error("Error fetching approved wishes:", error);
+      res.status(500).json({ error: "Failed to fetch approved wishes" });
+    }
+  });
+
+  app.get("/api/wishes/user/votes", isAuthenticated, async (req, res) => {
+    try {
+      const userId = (req.user as any)?.claims?.sub;
+      if (!userId) return res.status(401).json({ error: "Unauthorized" });
+      const votes = await storage.getUserWishVotes(userId);
+      res.json(votes);
+    } catch (error) {
+      console.error("Error fetching user votes:", error);
+      res.status(500).json({ error: "Failed to fetch votes" });
+    }
+  });
+
+  app.get("/api/wishes/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid wish ID" });
+      const wish = await storage.getWish(id);
+      if (!wish) return res.status(404).json({ error: "Wish not found" });
+      res.json(wish);
+    } catch (error) {
+      console.error("Error fetching wish:", error);
+      res.status(500).json({ error: "Failed to fetch wish" });
+    }
+  });
+
+  app.post("/api/wishes", isAuthenticated, async (req, res) => {
+    try {
+      const userId = (req.user as any)?.claims?.sub;
+      if (!userId) return res.status(401).json({ error: "Unauthorized" });
+
+      const wishData = {
+        ...req.body,
+        userId,
+        status: "pending",
+      };
+      const parsed = insertWishSchema.safeParse(wishData);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid wish data", details: parsed.error.flatten() });
+      }
+      const wish = await storage.createWish(parsed.data);
+      res.status(201).json(wish);
+    } catch (error) {
+      console.error("Error creating wish:", error);
+      res.status(500).json({ error: "Failed to create wish" });
+    }
+  });
+
+  app.post("/api/wishes/:id/vote", isAuthenticated, async (req, res) => {
+    try {
+      const userId = (req.user as any)?.claims?.sub;
+      if (!userId) return res.status(401).json({ error: "Unauthorized" });
+      const wishId = parseInt(req.params.id);
+      if (isNaN(wishId)) return res.status(400).json({ error: "Invalid wish ID" });
+
+      const alreadyVoted = await storage.hasUserVoted(userId, wishId);
+      if (alreadyVoted) {
+        return res.status(400).json({ error: "Already voted" });
+      }
+
+      const vote = await storage.createWishVote({ wishId, userId });
+      res.status(201).json(vote);
+    } catch (error) {
+      console.error("Error voting wish:", error);
+      res.status(500).json({ error: "Failed to vote" });
+    }
+  });
+
+  app.delete("/api/wishes/:id/vote", isAuthenticated, async (req, res) => {
+    try {
+      const userId = (req.user as any)?.claims?.sub;
+      if (!userId) return res.status(401).json({ error: "Unauthorized" });
+      const wishId = parseInt(req.params.id);
+      if (isNaN(wishId)) return res.status(400).json({ error: "Invalid wish ID" });
+      await storage.deleteWishVote(userId, wishId);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error removing vote:", error);
+      res.status(500).json({ error: "Failed to remove vote" });
+    }
+  });
+
+  app.patch("/api/admin/wishes/:id/status", isAuthenticated, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid wish ID" });
+      const { status } = req.body;
+      if (!["pending", "approved", "rejected", "realized"].includes(status)) {
+        return res.status(400).json({ error: "Invalid status" });
+      }
+      const wish = await storage.updateWishStatus(id, status);
+      if (!wish) return res.status(404).json({ error: "Wish not found" });
+
+      if (status === "approved") {
+        const voters = await storage.getWishVotes(id);
+        for (const voter of voters) {
+          await storage.createNotification({
+            userId: voter.userId,
+            title: "あなたの夜が承認されました",
+            message: `「${wish.title}」が成立候補に選ばれました。店舗の募集を待ちましょう。`,
+            isRead: false,
+          });
+        }
+      }
+
+      res.json(wish);
+    } catch (error) {
+      console.error("Error updating wish status:", error);
+      res.status(500).json({ error: "Failed to update wish status" });
+    }
+  });
+
+  app.post("/api/venue/events-from-wish", isAuthenticated, async (req, res) => {
+    try {
+      const userId = (req.user as any)?.claims?.sub;
+      if (!userId) return res.status(401).json({ error: "Unauthorized" });
+
+      const { wishId, ...eventData } = req.body;
+      if (!wishId) return res.status(400).json({ error: "wishId is required" });
+
+      const wish = await storage.getWish(wishId);
+      if (!wish) return res.status(404).json({ error: "Wish not found" });
+      if (wish.status !== "approved") return res.status(400).json({ error: "Wish is not approved" });
+
+      const parsed = insertEventSchema.safeParse(eventData);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid event data", details: parsed.error.flatten() });
+      }
+
+      const event = await storage.createEvent(parsed.data);
+      await storage.realizeWish(wishId, event.id);
+
+      const voters = await storage.getWishVotes(wishId);
+      for (const voter of voters) {
+        await storage.createNotification({
+          userId: voter.userId,
+          eventId: event.id,
+          title: "あなたの願いが、夜になります",
+          message: `「${wish.title}」から「${event.title}」が誕生しました。予約して参加しましょう。`,
+          isRead: false,
+        });
+      }
+
+      res.status(201).json(event);
+    } catch (error) {
+      console.error("Error creating event from wish:", error);
+      res.status(500).json({ error: "Failed to create event from wish" });
+    }
+  });
+
+  app.patch("/api/admin/users/:id/role", isAuthenticated, async (req, res) => {
+    try {
+      const { role } = req.body;
+      if (!["user", "venue", "admin"].includes(role)) {
+        return res.status(400).json({ error: "Invalid role" });
+      }
+      await storage.updateUserRole(req.params.id, role);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error updating user role:", error);
+      res.status(500).json({ error: "Failed to update role" });
     }
   });
 
