@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Moon, Sun, Bell, User, LogOut } from "lucide-react";
+import { Moon, Sun, Bell, User, LogOut, Shield, Store } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -88,16 +88,22 @@ export function Navbar() {
                         マイページ
                       </DropdownMenuItem>
                     </Link>
-                    <Link href="/venue">
-                      <DropdownMenuItem data-testid="link-venue" className="cursor-pointer">
-                        店舗ダッシュボード
-                      </DropdownMenuItem>
-                    </Link>
-                    <Link href="/admin">
-                      <DropdownMenuItem data-testid="link-admin" className="cursor-pointer">
-                        管理画面
-                      </DropdownMenuItem>
-                    </Link>
+                    {(user?.role === "venue" || user?.role === "admin") && (
+                      <Link href="/venue">
+                        <DropdownMenuItem data-testid="link-venue" className="cursor-pointer">
+                          <Store className="w-4 h-4 mr-2" />
+                          店舗ダッシュボード
+                        </DropdownMenuItem>
+                      </Link>
+                    )}
+                    {user?.role === "admin" && (
+                      <Link href="/admin">
+                        <DropdownMenuItem data-testid="link-admin" className="cursor-pointer">
+                          <Shield className="w-4 h-4 mr-2" />
+                          管理画面
+                        </DropdownMenuItem>
+                      </Link>
+                    )}
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
                       data-testid="button-logout"

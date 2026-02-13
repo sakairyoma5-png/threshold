@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { Plus, Calendar, Users, TrendingUp, Ticket, Heart, Check, X as XIcon } from "lucide-react";
+import { Plus, Calendar, Users, TrendingUp, Ticket, Heart, Check, X as XIcon, Shield, ShieldCheck, Store } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -20,6 +20,13 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { MOOD_LABELS, STATUS_LABELS, WISH_CATEGORY_LABELS, WISH_STATUS_LABELS } from "@/lib/constants";
 import type { Event, Booking, Wish } from "@shared/models/threshold";
+import type { User } from "@shared/models/auth";
+
+const ROLE_LABELS: Record<string, string> = {
+  user: "一般ユーザー",
+  venue: "店舗オーナー",
+  admin: "管理者",
+};
 
 const createEventSchema = z.object({
   title: z.string().min(1, "タイトルは必須です"),
@@ -53,7 +60,7 @@ export default function Admin() {
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
   const { toast } = useToast();
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<"events" | "wishes">("events");
+  const [activeTab, setActiveTab] = useState<"events" | "wishes" | "users">("events");
 
   useEffect(() => {
     document.title = "管理画面 - THRESHOLD";
@@ -148,12 +155,50 @@ export default function Admin() {
     },
   });
 
+  const { data: allUsers, isLoading: usersLoading } = useQuery<User[]>({
+    queryKey: ["/api/admin/users"],
+    enabled: isAuthenticated && user?.role === "admin",
+  });
+
+  const roleMutation = useMutation({
+    mutationFn: async ({ id, role }: { id: string; role: string }) => {
+      return apiRequest("PATCH", `/api/admin/users/${id}/role`, { role });
+    },
+    onSuccess: () => {
+      toast({ title: "ロールを更新しました" });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
+    },
+    onError: () => {
+      toast({ title: "エラー", description: "ロールの更新に失敗しました。", variant: "destructive" });
+    },
+  });
+
   if (authLoading) {
     return (
       <div className="min-h-screen bg-background p-8">
         <Skeleton className="h-8 w-48 mb-8" />
         <div className="grid sm:grid-cols-3 gap-4">
           {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-24" />)}
+        </div>
+      </div>
+    );
+  }
+
+  if (!authLoading && user?.role !== "admin") {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="text-center space-y-4 max-w-md px-4">
+          <Shield className="w-12 h-12 text-muted-foreground mx-auto" />
+          <h1 className="font-display text-2xl font-bold tracking-wider text-foreground" data-testid="text-access-denied">
+            アクセス権限がありません
+          </h1>
+          <p className="font-body text-sm text-muted-foreground" data-testid="text-access-denied-message">
+            この画面は管理者のみ利用できます。
+          </p>
+          <Button onClick={() => window.location.href = "/"} data-testid="button-back-home">
+            ホームに戻る
+          </Button>
         </div>
       </div>
     );
@@ -429,6 +474,15 @@ export default function Admin() {
               <Badge variant="secondary" className="ml-1.5 text-xs">{pendingWishCount}</Badge>
             )}
           </Button>
+          <Button
+            variant={activeTab === "users" ? "default" : "outline"}
+            size="sm"
+            onClick={() => setActiveTab("users")}
+            data-testid="tab-users"
+          >
+            <Users className="w-3.5 h-3.5 mr-1.5" />
+            ユーザー管理
+          </Button>
         </div>
 
         {activeTab === "wishes" && (
@@ -507,6 +561,63 @@ export default function Admin() {
               <div className="text-center py-12" data-testid="text-no-wishes-admin">
                 <Heart className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
                 <p className="font-body text-sm text-muted-foreground">リクエストはまだありません</p>
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === "users" && (
+          <div className="mb-8">
+            {usersLoading ? (
+              <div className="space-y-3">
+                {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-14 rounded-md" />)}
+              </div>
+            ) : allUsers && allUsers.length > 0 ? (
+              <div className="space-y-3">
+                {allUsers.map((u) => (
+                  <Card key={u.id} className="p-4" data-testid={`user-card-${u.id}`}>
+                    <div className="flex items-center justify-between gap-4 flex-wrap">
+                      <div className="flex items-center gap-3 min-w-0">
+                        {u.profileImageUrl && (
+                          <img src={u.profileImageUrl} alt="" className="w-8 h-8 rounded-full object-cover" />
+                        )}
+                        <div className="min-w-0">
+                          <p className="font-body text-sm font-medium text-foreground truncate" data-testid={`text-user-name-${u.id}`}>
+                            {u.firstName} {u.lastName}
+                          </p>
+                          <p className="font-body text-xs text-muted-foreground truncate" data-testid={`text-user-email-${u.id}`}>
+                            {u.email || u.id}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {(["user", "venue", "admin"] as const).map((r) => (
+                          <Button
+                            key={r}
+                            size="sm"
+                            variant={u.role === r ? "default" : "outline"}
+                            onClick={() => {
+                              if (u.role !== r) {
+                                roleMutation.mutate({ id: u.id, role: r });
+                              }
+                            }}
+                            disabled={roleMutation.isPending || u.id === user?.id}
+                            data-testid={`button-role-${r}-${u.id}`}
+                          >
+                            {r === "admin" && <ShieldCheck className="w-3 h-3 mr-1" />}
+                            {r === "venue" && <Store className="w-3 h-3 mr-1" />}
+                            {ROLE_LABELS[r]}
+                          </Button>
+                        ))}
+                      </div>
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            ) : (
+              <div className="text-center py-12" data-testid="text-no-users">
+                <Users className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
+                <p className="font-body text-sm text-muted-foreground">ユーザーがまだいません</p>
               </div>
             )}
           </div>
