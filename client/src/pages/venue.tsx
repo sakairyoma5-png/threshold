@@ -192,7 +192,7 @@ export default function Venue() {
             店舗ダッシュボード
           </h1>
           <p className="font-body text-sm text-muted-foreground mt-1" data-testid="text-venue-subtitle">
-            都市の欲望を読み、勝ち企画を打つ。
+            人気のリクエストをもとに、イベントを企画・開催できます。
           </p>
         </motion.div>
 
@@ -219,7 +219,7 @@ export default function Venue() {
         <div className="flex items-center gap-2 mb-4">
           <TrendingUp className="w-4 h-4 text-primary" />
           <h2 className="font-display text-xl font-semibold tracking-wide text-foreground" data-testid="text-demand-heading">
-            需要ランキング — 成立候補
+            リクエストランキング
           </h2>
         </div>
 
@@ -301,8 +301,8 @@ export default function Venue() {
         ) : (
           <div className="text-center py-12" data-testid="text-no-approved">
             <Calendar className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
-            <p className="font-body text-sm text-muted-foreground">まだ成立候補のWISHがありません。</p>
-            <p className="font-body text-xs text-muted-foreground mt-1">運営の承認を待っています。</p>
+            <p className="font-body text-sm text-muted-foreground">まだ承認済みのリクエストがありません。</p>
+            <p className="font-body text-xs text-muted-foreground mt-1">運営の承認をお待ちください。</p>
           </div>
         )}
 
@@ -310,13 +310,13 @@ export default function Venue() {
           <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle className="font-display tracking-wider" data-testid="text-recruit-dialog-title">
-                {selectedWish ? `「${selectedWish.title}」から夜を作る` : "イベントを作る"}
+                {selectedWish ? `「${selectedWish.title}」からイベントを作成` : "イベントを作成"}
               </DialogTitle>
             </DialogHeader>
 
             {selectedWish && (
               <Card className="p-3 bg-primary/5 border-primary/20 mb-2">
-                <p className="font-body text-xs text-muted-foreground">元のWISH</p>
+                <p className="font-body text-xs text-muted-foreground">元のリクエスト</p>
                 <p className="font-display text-sm font-semibold text-foreground">{selectedWish.title}</p>
                 <p className="font-body text-xs text-primary mt-0.5">
                   {selectedWish.voteCount}人が投票 / {WISH_CATEGORY_LABELS[selectedWish.category]}

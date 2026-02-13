@@ -5,6 +5,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Navbar } from "@/components/navbar";
+import { Footer } from "@/components/footer";
 import { useAuth } from "@/hooks/use-auth";
 import Landing from "@/pages/landing";
 import Events from "@/pages/events";
@@ -62,10 +63,13 @@ function AppContent() {
   const showNavbar = isAuthenticated && !isLoading;
 
   return (
-    <>
+    <div className="flex flex-col min-h-screen">
       {showNavbar && <Navbar />}
-      <Router />
-    </>
+      <div className="flex-1">
+        <Router />
+      </div>
+      {showNavbar && <Footer />}
+    </div>
   );
 }
 

@@ -13,11 +13,11 @@ import type { Event } from "@shared/models/threshold";
 
 const moodFilters = [
   { id: "all", label: "すべて" },
-  { id: "immersion", label: "没入の夜" },
-  { id: "serendipity", label: "偶然の夜" },
-  { id: "liberation", label: "解放の夜" },
-  { id: "contemplation", label: "思索の夜" },
-  { id: "solitude", label: "孤独の夜" },
+  { id: "immersion", label: "じっくり没入" },
+  { id: "serendipity", label: "新しい発見" },
+  { id: "liberation", label: "気分転換" },
+  { id: "contemplation", label: "じっくり考える" },
+  { id: "solitude", label: "ひとりの時間" },
 ];
 
 export default function Events() {
@@ -25,7 +25,7 @@ export default function Events() {
   const [selectedMood, setSelectedMood] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
 
-  useEffect(() => { document.title = "夜を探す - THRESHOLD"; }, []);
+  useEffect(() => { document.title = "イベント - THRESHOLD"; }, []);
 
   const { data: events, isLoading } = useQuery<Event[]>({
     queryKey: ["/api/events"],
@@ -50,10 +50,10 @@ export default function Events() {
           className="space-y-2 mb-8"
         >
           <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-wider text-foreground">
-            夜を探す
+            イベント
           </h1>
           <p className="font-body text-muted-foreground">
-            成立を待つ体験たち。あなたの参加が、夜を誕生させる。
+            最少催行人数に達すると開催が決定します。気になるイベントがあれば、ぜひ参加してください。
           </p>
         </motion.div>
 
@@ -117,7 +117,7 @@ export default function Events() {
               <Search className="w-7 h-7 text-muted-foreground" />
             </div>
             <h3 className="font-display text-lg font-semibold text-foreground mb-2">
-              まだ夜は生まれていません
+              該当するイベントがありません
             </h3>
             <p className="font-body text-sm text-muted-foreground">
               条件を変えて探してみてください。

@@ -45,7 +45,7 @@ export default function Wishes() {
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [dialogOpen, setDialogOpen] = useState(false);
 
-  useEffect(() => { document.title = "この夜を生みたい - THRESHOLD"; }, []);
+  useEffect(() => { document.title = "リクエスト - THRESHOLD"; }, []);
 
   const form = useForm<CreateWishForm>({
     resolver: zodResolver(createWishSchema),
@@ -78,7 +78,7 @@ export default function Wishes() {
       });
     },
     onSuccess: () => {
-      toast({ title: "あなたの欲望を受け取りました" });
+      toast({ title: "リクエストを投稿しました" });
       queryClient.invalidateQueries({ queryKey: ["/api/wishes"] });
       setDialogOpen(false);
       form.reset();
@@ -124,10 +124,11 @@ export default function Wishes() {
           <div className="flex items-center justify-between gap-4 mb-2 flex-wrap">
             <div>
               <h1 className="font-display text-3xl font-bold tracking-wider text-foreground" data-testid="text-wishes-title">
-                この夜を生みたい
+                リクエスト
               </h1>
               <p className="font-body text-sm text-muted-foreground mt-1" data-testid="text-wishes-subtitle">
-                あなたの欲望が、都市の夜を動かす。
+                「こんな体験がしたい」を投稿して、みんなで実現しましょう。
+                気になるリクエストには投票を。投票が多いほどイベント化されやすくなります。
               </p>
             </div>
 
@@ -136,13 +137,13 @@ export default function Wishes() {
                 <DialogTrigger asChild>
                   <Button data-testid="button-create-wish">
                     <Plus className="w-4 h-4 mr-2" />
-                    夜を願う
+                    リクエストする
                   </Button>
                 </DialogTrigger>
                 <DialogContent className="max-w-lg">
                   <DialogHeader>
                     <DialogTitle className="font-display tracking-wider" data-testid="text-wish-dialog-title">
-                      あなたが欲しい夜を教えてください
+                      どんな体験がしたいですか？
                     </DialogTitle>
                   </DialogHeader>
                   <Form {...form}>
@@ -223,7 +224,7 @@ export default function Wishes() {
                           キャンセル
                         </Button>
                         <Button type="submit" disabled={createMutation.isPending} data-testid="button-wish-submit">
-                          {createMutation.isPending ? "送信中..." : "この夜を願う"}
+                          {createMutation.isPending ? "送信中..." : "リクエストを送る"}
                         </Button>
                       </div>
                     </form>
@@ -277,7 +278,7 @@ export default function Wishes() {
                 <div className="flex items-center gap-2 mb-4">
                   <TrendingUp className="w-4 h-4 text-primary" />
                   <h2 className="font-display text-lg font-semibold tracking-wide text-foreground" data-testid="text-approved-heading">
-                    成立候補 — 店舗が募集を検討中
+                    注目のリクエスト — 開催に向けて準備中
                   </h2>
                 </div>
                 <div className="space-y-3">
@@ -302,7 +303,7 @@ export default function Wishes() {
                 animate={{ opacity: 1 }}
               >
                 <h2 className="font-display text-lg font-semibold tracking-wide text-foreground mb-4" data-testid="text-pending-heading">
-                  みんなの欲望
+                  みんなのリクエスト
                 </h2>
                 <div className="space-y-3">
                   {pendingWishes.map((wish, i) => (
@@ -323,8 +324,8 @@ export default function Wishes() {
             {filteredWishes.length === 0 && (
               <div className="text-center py-16" data-testid="text-no-wishes">
                 <Sparkles className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
-                <p className="font-body text-sm text-muted-foreground">まだ欲望が登録されていません。</p>
-                <p className="font-body text-xs text-muted-foreground mt-1">最初の一人になりませんか？</p>
+                <p className="font-body text-sm text-muted-foreground">まだリクエストがありません。</p>
+                <p className="font-body text-xs text-muted-foreground mt-1">最初のリクエストを投稿してみませんか？</p>
               </div>
             )}
           </>
@@ -373,7 +374,7 @@ function WishCard({
                 </Badge>
                 {wish.status === "approved" && (
                   <Badge className="text-xs bg-primary/20 text-primary border-primary/30" data-testid={`badge-wish-approved-${wish.id}`}>
-                    成立候補
+                    注目
                   </Badge>
                 )}
               </div>

@@ -4,7 +4,7 @@ import { ArrowRight, Users, Eye, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export default function Landing() {
-  useEffect(() => { document.title = "THRESHOLD - 欲望が成立する夜"; }, []);
+  useEffect(() => { document.title = "THRESHOLD - あなたの「行きたい」が、夜をつくる"; }, []);
   return (
     <div className="min-h-screen bg-background">
       <section className="relative min-h-[90vh] flex items-center justify-center overflow-hidden">
@@ -41,7 +41,7 @@ export default function Landing() {
             transition={{ duration: 0.8, delay: 0.6 }}
             className="font-display text-lg sm:text-xl text-muted-foreground tracking-wider mb-2"
           >
-            欲望が成立する夜
+            あなたの「行きたい」が、夜をつくる
           </motion.p>
 
           <motion.p
@@ -50,8 +50,8 @@ export default function Landing() {
             transition={{ duration: 0.8, delay: 0.8 }}
             className="font-body text-sm text-muted-foreground max-w-lg mx-auto mb-12 leading-relaxed"
           >
-            潜在的に存在する「体験したい」という欲望が一定数集まった瞬間、
-            その時間と空間をこの都市に誕生させる。
+            「観たい」「聴きたい」「体験したい」。
+            そんな声が一定数集まったとき、はじめてイベントが開催されます。
           </motion.p>
 
           <motion.div
@@ -66,7 +66,7 @@ export default function Landing() {
               onClick={() => { window.location.href = "/api/login"; }}
               className="min-w-[200px]"
             >
-              夜を探す
+              はじめる
               <ArrowRight className="w-4 h-4 ml-2" />
             </Button>
             <Button
@@ -94,10 +94,10 @@ export default function Landing() {
             className="text-center mb-16"
           >
             <h2 className="font-display text-3xl sm:text-4xl font-bold tracking-wider text-foreground mb-4">
-              孤立した欲望が、夜になる
+              みんなの「行きたい」が集まると、イベントになる
             </h2>
             <p className="font-body text-muted-foreground max-w-lg mx-auto">
-              需要が見えないことが問題でした。THRESHOLDはそれを可視化します。
+              「やりたいのに人が集まらない」を解決する、新しい仕組みです。
             </p>
           </motion.div>
 
@@ -105,18 +105,18 @@ export default function Landing() {
             {[
               {
                 icon: Eye,
-                title: "欲望を可視化する",
-                description: "「体験したい」という声が集まる。一人の想いが、数字になる。",
+                title: "リクエストする",
+                description: "「これ観たい」「こんな体験したい」。あなたの声を投稿するだけ。",
               },
               {
                 icon: Users,
-                title: "閾値を超える",
-                description: "一定数に達した瞬間、体験が成立する。心理的安心が参加を加速させる。",
+                title: "人数が集まる",
+                description: "同じ想いの人が集まって、最少催行人数に達したらイベント成立。",
               },
               {
                 icon: Sparkles,
-                title: "夜が誕生する",
-                description: "この都市に、意味のある時間が生まれる。記憶に残る夜。",
+                title: "イベント開催",
+                description: "お店やスペースがイベントを企画。みんなで楽しめる特別な夜に。",
               },
             ].map((item, index) => (
               <motion.div
@@ -152,13 +152,13 @@ export default function Landing() {
             className="space-y-6"
           >
             <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-wider text-foreground">
-              人はイベントにお金を払うのではない。
+              「行きたかったのに、なかった」を、なくす。
             </h2>
             <p className="font-display text-xl sm:text-2xl text-primary tracking-wide">
-              「人生の密度が上がる時間」に払う。
+              あなたのリクエストが、次のイベントをつくります。
             </p>
             <p className="font-body text-muted-foreground">
-              あなたは時間の編集者です。
+              まずは気になるイベントを覗いてみてください。
             </p>
           </motion.div>
         </div>

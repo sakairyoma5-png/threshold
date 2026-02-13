@@ -20,7 +20,7 @@ export default function Discover() {
   const [selectedMood, setSelectedMood] = useState<string | undefined>();
   const [suggestion, setSuggestion] = useState<AiSuggestion | null>(null);
 
-  useEffect(() => { document.title = "AIが夜を提案 - THRESHOLD"; }, []);
+  useEffect(() => { document.title = "おすすめ - THRESHOLD"; }, []);
 
   const suggestMutation = useMutation({
     mutationFn: async (mood: string) => {
@@ -56,10 +56,10 @@ export default function Discover() {
             <Sparkles className="w-6 h-6 text-primary" />
           </div>
           <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-wider text-foreground mb-2">
-            AIが夜を提案
+            おすすめ
           </h1>
           <p className="font-body text-muted-foreground">
-            あなたの気分に合わせて、最適な夜を見つけます。
+            今の気分を選ぶだけで、あなたに合ったイベントをAIが提案します。
           </p>
         </motion.div>
 
@@ -88,12 +88,12 @@ export default function Discover() {
               {suggestMutation.isPending ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  夜を探しています...
+                  探しています...
                 </>
               ) : (
                 <>
                   <Sparkles className="w-4 h-4 mr-2" />
-                  夜を提案してもらう
+                  おすすめを見る
                 </>
               )}
             </Button>
@@ -123,7 +123,7 @@ export default function Discover() {
               {suggestion.events.length > 0 ? (
                 <div className="space-y-4">
                   <h3 className="font-display text-lg font-semibold tracking-wide text-foreground">
-                    おすすめの夜
+                    おすすめのイベント
                   </h3>
                   <div className="grid gap-6">
                     {suggestion.events.map((event, index) => (
@@ -139,10 +139,10 @@ export default function Discover() {
               ) : (
                 <div className="text-center py-8">
                   <p className="font-body text-sm text-muted-foreground mb-4">
-                    現在、この気分に合う夜は見つかりませんでした。
+                    この気分に合うイベントは見つかりませんでした。
                   </p>
                   <Button variant="outline" onClick={() => navigate("/events")}>
-                    すべての夜を見る
+                    すべてのイベントを見る
                     <ArrowRight className="w-4 h-4 ml-2" />
                   </Button>
                 </div>

@@ -132,7 +132,7 @@ export default function MyPage() {
                 <Ticket className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
                 <p className="font-body text-sm text-muted-foreground mb-4">まだ予約がありません</p>
                 <Button variant="outline" size="sm" onClick={() => navigate("/events")}>
-                  夜を探す
+                  イベントを探す
                 </Button>
               </div>
             )}
