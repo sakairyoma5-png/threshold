@@ -61,6 +61,13 @@ Japanese-language demand-driven cultural experience platform where events are cr
 - No Stripe/payment integration yet (deferred)
 
 ## Recent Changes
+- 2026-02-13: Role-based access control (RBAC)
+  - requireRole() middleware on server protects admin/venue API endpoints
+  - Admin page: frontend access check (non-admin sees denied screen), user management tab (list all users, change roles)
+  - Venue page: frontend access check (non-venue/admin sees denied screen)
+  - Navbar: admin/venue links conditionally shown based on user.role
+  - GET /api/admin/users endpoint for admin user list
+  - First admin set via direct DB update (userId: 47471549)
 - 2026-02-13: Mobile bottom navigation (Instagram-style)
   - Fixed bottom nav bar with 5 icon+label items (ホーム, イベント, おすすめ, リクエスト, マイページ)
   - Visible only on mobile (md:hidden), replaces hamburger menu
