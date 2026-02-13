@@ -3,16 +3,65 @@ import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { ThemeProvider } from "@/components/theme-provider";
+import { Navbar } from "@/components/navbar";
+import { useAuth } from "@/hooks/use-auth";
+import Landing from "@/pages/landing";
+import Events from "@/pages/events";
+import EventDetail from "@/pages/event-detail";
+import Discover from "@/pages/discover";
+import MyPage from "@/pages/mypage";
+import Admin from "@/pages/admin";
+import Notifications from "@/pages/notifications";
 import NotFound from "@/pages/not-found";
+
+function HomePage() {
+  const { isAuthenticated, isLoading } = useAuth();
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="text-center space-y-4">
+          <h1 className="font-display text-4xl font-bold tracking-[0.15em] text-foreground animate-pulse">
+            THRESHOLD
+          </h1>
+          <p className="font-body text-sm text-muted-foreground">読み込み中...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <Landing />;
+  }
+
+  return <Events />;
+}
 
 function Router() {
   return (
     <Switch>
-      {/* Add pages below */}
-      {/* <Route path="/" component={Home}/> */}
-      {/* Fallback to 404 */}
+      <Route path="/" component={HomePage} />
+      <Route path="/events" component={Events} />
+      <Route path="/events/:id" component={EventDetail} />
+      <Route path="/discover" component={Discover} />
+      <Route path="/mypage" component={MyPage} />
+      <Route path="/admin" component={Admin} />
+      <Route path="/notifications" component={Notifications} />
       <Route component={NotFound} />
     </Switch>
+  );
+}
+
+function AppContent() {
+  const { isAuthenticated, isLoading } = useAuth();
+  const showNavbar = isAuthenticated && !isLoading;
+
+  return (
+    <>
+      {showNavbar && <Navbar />}
+      <Router />
+    </>
   );
 }
 
@@ -20,8 +69,10 @@ function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
-        <Toaster />
-        <Router />
+        <ThemeProvider>
+          <AppContent />
+          <Toaster />
+        </ThemeProvider>
       </TooltipProvider>
     </QueryClientProvider>
   );
