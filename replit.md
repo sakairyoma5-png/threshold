@@ -1,7 +1,7 @@
 # THRESHOLD - 需要成立型カルチャープラットフォーム
 
 ## Overview
-Japanese-language demand-driven cultural experience platform where events are created only when threshold attendance is met. Users browse events, receive AI-powered mood-based suggestions, book tickets, track threshold progress in real-time, and receive notifications when events become viable.
+Japanese-language demand-driven cultural experience platform where events are created only when threshold attendance is met. Users browse events, receive AI-powered mood-based suggestions, book tickets, track threshold progress in real-time, and receive notifications when events become viable. Includes a bidirectional WISH system where users can vote on desired experiences, admins curate them, and venue owners create events from approved high-demand wishes.
 
 ## Current State
 - Full-stack implementation with React frontend + Express backend
@@ -9,11 +9,12 @@ Japanese-language demand-driven cultural experience platform where events are cr
 - OpenAI integration for AI mood-based event suggestions
 - Replit Auth for user authentication
 - Dark theme with gold accents, Playfair Display typography
+- WISH system: user voting, admin curation, venue event creation from wishes
 
 ## Project Architecture
 
 ### Frontend (client/src/)
-- **Pages**: landing, events, event-detail, discover (AI), mypage, admin, notifications
+- **Pages**: landing, events, event-detail, discover (AI), wishes, venue, mypage, admin, notifications
 - **Components**: navbar, event-card, mood-selector, threshold-progress
 - **Routing**: wouter with top-level navbar for authenticated users
 - **State**: TanStack Query for server state, react-hook-form for forms
@@ -25,8 +26,8 @@ Japanese-language demand-driven cultural experience platform where events are cr
 - **Auth**: Replit Auth integration (server/replit_integrations/auth/)
 
 ### Shared (shared/)
-- **models/threshold.ts**: Events, bookings, favorites, notifications, food vendors
-- **models/auth.ts**: Users and sessions (Replit Auth)
+- **models/threshold.ts**: Events, bookings, favorites, notifications, food vendors, wishes, wish_votes
+- **models/auth.ts**: Users and sessions (Replit Auth) with role enum (user/venue/admin)
 
 ### Key Design Decisions
 - Dark theme default with gold primary color (hsl 40 50% 55%)
@@ -35,6 +36,20 @@ Japanese-language demand-driven cultural experience platform where events are cr
 - Mood system: immersion, serendipity, liberation, contemplation, solitude
 - AI suggestions via OpenAI gpt-5.2 with poetic Japanese prompts
 - Threshold concept: events only happen when min attendees reached
+- WISH system: demand-first, supply-second (需要が先、供給が後)
+- WISH categories: film, music, art, food, reading, experience
+- WISH statuses: pending → approved/rejected → realized
+- Unique index on wish_votes (userId, wishId) for vote integrity
+
+### WISH API Routes
+- GET /api/wishes - All wishes
+- GET /api/wishes/approved - Approved wishes only
+- GET /api/wishes/user/votes - Current user's voted wish IDs
+- POST /api/wishes - Create new wish (auth required)
+- POST /api/wishes/:id/vote - Vote for a wish (auth required)
+- DELETE /api/wishes/:id/vote - Remove vote (auth required)
+- PATCH /api/admin/wishes/:id/status - Admin approve/reject (auth required)
+- POST /api/venue/wishes/:id/create-event - Venue creates event from wish (auth required)
 
 ## User Preferences
 - User requested "完璧な状態" (perfect state) - comprehensive implementation
@@ -43,6 +58,16 @@ Japanese-language demand-driven cultural experience platform where events are cr
 - No Stripe/payment integration yet (deferred)
 
 ## Recent Changes
+- 2026-02-13: WISH system implementation
+  - Added wishes and wish_votes tables with unique vote constraint
+  - User role system (user/venue/admin) on users table
+  - WISH CRUD API with voting, admin curation, venue event creation
+  - Wishes page with voting UI and wish creation dialog
+  - Venue dashboard with demand ranking and event creation from wishes
+  - Admin WISH curation tab (approve/reject wishes)
+  - Navbar updated with "夜を願う" link and venue dashboard in user menu
+  - Notification flow: wish approved/realized → voters notified
+  - Seed data: 8 wishes (3 approved, 5 pending)
 - 2026-02-13: Initial full implementation
   - Database schema with events, bookings, favorites, notifications
   - All frontend pages with Framer Motion animations

@@ -1,12 +1,16 @@
 import {
   events, bookings, favorites, notifications, foodVendors, eventFoodMappings,
+  wishes, wishVotes,
   type Event, type InsertEvent,
   type Booking, type InsertBooking,
   type Favorite, type InsertFavorite,
   type Notification, type InsertNotification,
   type FoodVendor, type InsertFoodVendor,
   type EventFoodMapping, type InsertEventFoodMapping,
+  type Wish, type InsertWish,
+  type WishVote, type InsertWishVote,
 } from "@shared/schema";
+import { users } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, and, sql } from "drizzle-orm";
 
@@ -37,6 +41,22 @@ export interface IStorage {
 
   getEventFoodMappings(eventId: number): Promise<EventFoodMapping[]>;
   createEventFoodMapping(mapping: InsertEventFoodMapping): Promise<EventFoodMapping>;
+
+  getWishes(status?: string): Promise<Wish[]>;
+  getWish(id: number): Promise<Wish | undefined>;
+  getApprovedWishes(): Promise<Wish[]>;
+  createWish(wish: InsertWish): Promise<Wish>;
+  updateWishStatus(id: number, status: string): Promise<Wish | undefined>;
+  realizeWish(wishId: number, eventId: number): Promise<Wish | undefined>;
+
+  getWishVotes(wishId: number): Promise<WishVote[]>;
+  getUserWishVotes(userId: string): Promise<WishVote[]>;
+  createWishVote(vote: InsertWishVote): Promise<WishVote>;
+  deleteWishVote(userId: string, wishId: number): Promise<void>;
+  hasUserVoted(userId: string, wishId: number): Promise<boolean>;
+
+  getUserByRole(role: string): Promise<any[]>;
+  updateUserRole(userId: string, role: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -153,6 +173,80 @@ export class DatabaseStorage implements IStorage {
   async createEventFoodMapping(mapping: InsertEventFoodMapping): Promise<EventFoodMapping> {
     const [created] = await db.insert(eventFoodMappings).values(mapping).returning();
     return created;
+  }
+
+  async getWishes(status?: string): Promise<Wish[]> {
+    if (status) {
+      return db.select().from(wishes).where(eq(wishes.status, status as any)).orderBy(desc(wishes.voteCount));
+    }
+    return db.select().from(wishes).orderBy(desc(wishes.voteCount));
+  }
+
+  async getWish(id: number): Promise<Wish | undefined> {
+    const [wish] = await db.select().from(wishes).where(eq(wishes.id, id));
+    return wish || undefined;
+  }
+
+  async getApprovedWishes(): Promise<Wish[]> {
+    return db.select().from(wishes).where(eq(wishes.status, "approved")).orderBy(desc(wishes.voteCount));
+  }
+
+  async createWish(wish: InsertWish): Promise<Wish> {
+    const [created] = await db.insert(wishes).values(wish).returning();
+    return created;
+  }
+
+  async updateWishStatus(id: number, status: string): Promise<Wish | undefined> {
+    const [updated] = await db.update(wishes).set({ status: status as any }).where(eq(wishes.id, id)).returning();
+    return updated || undefined;
+  }
+
+  async realizeWish(wishId: number, eventId: number): Promise<Wish | undefined> {
+    const [updated] = await db.update(wishes)
+      .set({ status: "realized" as any, realizedEventId: eventId })
+      .where(eq(wishes.id, wishId))
+      .returning();
+    return updated || undefined;
+  }
+
+  async getWishVotes(wishId: number): Promise<WishVote[]> {
+    return db.select().from(wishVotes).where(eq(wishVotes.wishId, wishId));
+  }
+
+  async getUserWishVotes(userId: string): Promise<WishVote[]> {
+    return db.select().from(wishVotes).where(eq(wishVotes.userId, userId));
+  }
+
+  async createWishVote(vote: InsertWishVote): Promise<WishVote> {
+    const [created] = await db.insert(wishVotes).values(vote).returning();
+    await db.update(wishes)
+      .set({ voteCount: sql`${wishes.voteCount} + 1` })
+      .where(eq(wishes.id, vote.wishId));
+    return created;
+  }
+
+  async deleteWishVote(userId: string, wishId: number): Promise<void> {
+    await db.delete(wishVotes).where(
+      and(eq(wishVotes.userId, userId), eq(wishVotes.wishId, wishId))
+    );
+    await db.update(wishes)
+      .set({ voteCount: sql`GREATEST(${wishes.voteCount} - 1, 0)` })
+      .where(eq(wishes.id, wishId));
+  }
+
+  async hasUserVoted(userId: string, wishId: number): Promise<boolean> {
+    const [vote] = await db.select().from(wishVotes).where(
+      and(eq(wishVotes.userId, userId), eq(wishVotes.wishId, wishId))
+    );
+    return !!vote;
+  }
+
+  async getUserByRole(role: string): Promise<any[]> {
+    return db.select().from(users).where(eq(users.role, role));
+  }
+
+  async updateUserRole(userId: string, role: string): Promise<void> {
+    await db.update(users).set({ role }).where(eq(users.id, userId));
   }
 }
 
