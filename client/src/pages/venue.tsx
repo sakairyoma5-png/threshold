@@ -69,25 +69,6 @@ export default function Venue() {
     }
   }, [isAuthenticated, authLoading]);
 
-  if (!authLoading && user && user.role !== "venue" && user.role !== "admin") {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="text-center space-y-4 max-w-md px-4">
-          <Store className="w-12 h-12 text-muted-foreground mx-auto" />
-          <h1 className="font-display text-2xl font-bold tracking-wider text-foreground" data-testid="text-venue-access-denied">
-            アクセス権限がありません
-          </h1>
-          <p className="font-body text-sm text-muted-foreground" data-testid="text-venue-access-denied-message">
-            この画面は店舗オーナーまたは管理者のみ利用できます。
-          </p>
-          <Button onClick={() => window.location.href = "/"} data-testid="button-venue-back-home">
-            ホームに戻る
-          </Button>
-        </div>
-      </div>
-    );
-  }
-
   const form = useForm<EventFromWishForm>({
     resolver: zodResolver(eventFromWishSchema),
     defaultValues: {
@@ -185,6 +166,25 @@ export default function Venue() {
         <Skeleton className="h-8 w-48 mb-8" />
         <div className="space-y-4">
           {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-24" />)}
+        </div>
+      </div>
+    );
+  }
+
+  if (user && user.role !== "venue" && user.role !== "admin") {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="text-center space-y-4 max-w-md px-4">
+          <Store className="w-12 h-12 text-muted-foreground mx-auto" />
+          <h1 className="font-display text-2xl font-bold tracking-wider text-foreground" data-testid="text-venue-access-denied">
+            アクセス権限がありません
+          </h1>
+          <p className="font-body text-sm text-muted-foreground" data-testid="text-venue-access-denied-message">
+            この画面は店舗オーナーまたは管理者のみ利用できます。
+          </p>
+          <Button onClick={() => window.location.href = "/"} data-testid="button-venue-back-home">
+            ホームに戻る
+          </Button>
         </div>
       </div>
     );
