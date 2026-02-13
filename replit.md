@@ -6,16 +6,17 @@ Japanese-language demand-driven cultural experience platform where events are cr
 ## Current State
 - Full-stack implementation with React frontend + Express backend
 - PostgreSQL database with Drizzle ORM
-- OpenAI integration for AI mood-based event suggestions
+- OpenAI integration for AI mood-based event suggestions + chat-based recommendations
 - Replit Auth for user authentication
 - Dark theme with gold accents, Playfair Display typography
 - WISH system: user voting, admin curation, venue event creation from wishes
+- AI Chat: conversational event recommendations via streaming SSE
 
 ## Project Architecture
 
 ### Frontend (client/src/)
 - **Pages**: landing, events, event-detail, discover (AI), wishes, venue, mypage, admin, notifications
-- **Components**: navbar, event-card, mood-selector, threshold-progress
+- **Components**: navbar, footer, event-card, mood-selector, threshold-progress
 - **Routing**: wouter with top-level navbar for authenticated users
 - **State**: TanStack Query for server state, react-hook-form for forms
 - **Styling**: Tailwind CSS with dark/light mode, custom gold accent theme
@@ -24,9 +25,11 @@ Japanese-language demand-driven cultural experience platform where events are cr
 - **routes.ts**: All API endpoints with Zod validation
 - **storage.ts**: Database CRUD operations via Drizzle ORM
 - **Auth**: Replit Auth integration (server/replit_integrations/auth/)
+- **Chat**: AI chat integration (server/replit_integrations/chat/) - streaming SSE with event context
 
 ### Shared (shared/)
 - **models/threshold.ts**: Events, bookings, favorites, notifications, food vendors, wishes, wish_votes
+- **models/chat.ts**: Conversations and messages (AI chat)
 - **models/auth.ts**: Users and sessions (Replit Auth) with role enum (user/venue/admin)
 
 ### Key Design Decisions
@@ -58,6 +61,14 @@ Japanese-language demand-driven cultural experience platform where events are cr
 - No Stripe/payment integration yet (deferred)
 
 ## Recent Changes
+- 2026-02-13: AI Chat recommendation feature
+  - Added chat-based event recommendations to discover page
+  - Tab UI: "気分で選ぶ" (mood) / "チャットで相談" (chat)
+  - Streaming SSE responses with event context injection
+  - Prompt suggestions for easy conversation starters
+  - EventCard display inline with AI responses
+  - Conversations stored in DB (conversations + messages tables)
+  - System prompt includes all available events for accurate recommendations
 - 2026-02-13: Japanese text revision (natural language)
   - Replaced all AI-sounding/poetic Japanese with natural everyday language
   - Page titles: 夜を探す→イベント, AIが夜を提案→おすすめ, この夜を生みたい→リクエスト
