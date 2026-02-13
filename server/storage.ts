@@ -56,6 +56,8 @@ export interface IStorage {
   hasUserVoted(userId: string, wishId: number): Promise<boolean>;
 
   getUserByRole(role: string): Promise<any[]>;
+  getAllUsers(): Promise<any[]>;
+  getUser(id: string): Promise<any | undefined>;
   updateUserRole(userId: string, role: string): Promise<void>;
 }
 
@@ -243,6 +245,15 @@ export class DatabaseStorage implements IStorage {
 
   async getUserByRole(role: string): Promise<any[]> {
     return db.select().from(users).where(eq(users.role, role));
+  }
+
+  async getAllUsers(): Promise<any[]> {
+    return db.select().from(users).orderBy(desc(users.createdAt));
+  }
+
+  async getUser(id: string): Promise<any | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user || undefined;
   }
 
   async updateUserRole(userId: string, role: string): Promise<void> {

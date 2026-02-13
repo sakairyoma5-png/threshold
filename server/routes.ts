@@ -1,4 +1,4 @@
-import type { Express } from "express";
+import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
@@ -6,6 +6,18 @@ import { insertEventSchema, insertBookingSchema, insertWishSchema } from "@share
 import { z } from "zod";
 import OpenAI from "openai";
 import { registerChatRoutes } from "./replit_integrations/chat";
+
+function requireRole(...roles: string[]) {
+  return async (req: Request, res: Response, next: NextFunction) => {
+    const userId = (req.user as any)?.claims?.sub;
+    if (!userId) return res.status(401).json({ error: "Unauthorized" });
+    const user = await storage.getUser(userId);
+    if (!user || !roles.includes(user.role)) {
+      return res.status(403).json({ error: "権限がありません" });
+    }
+    next();
+  };
+}
 
 const openai = new OpenAI({
   apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
@@ -58,7 +70,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/events", isAuthenticated, async (req, res) => {
+  app.post("/api/events", isAuthenticated, requireRole("admin", "venue"), async (req, res) => {
     try {
       const parsed = insertEventSchema.safeParse(req.body);
       if (!parsed.success) {
@@ -72,7 +84,7 @@ export async function registerRoutes(
     }
   });
 
-  app.patch("/api/events/:id", isAuthenticated, async (req, res) => {
+  app.patch("/api/events/:id", isAuthenticated, requireRole("admin", "venue"), async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       if (isNaN(id)) return res.status(400).json({ error: "Invalid event ID" });
@@ -151,7 +163,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/admin/bookings", isAuthenticated, async (req, res) => {
+  app.get("/api/admin/bookings", isAuthenticated, requireRole("admin"), async (req, res) => {
     try {
       const bookings = await storage.getAllBookings();
       res.json(bookings);
@@ -319,7 +331,7 @@ export async function registerRoutes(
     }
   });
 
-  app.patch("/api/admin/wishes/:id/status", isAuthenticated, async (req, res) => {
+  app.patch("/api/admin/wishes/:id/status", isAuthenticated, requireRole("admin"), async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       if (isNaN(id)) return res.status(400).json({ error: "Invalid wish ID" });
@@ -349,7 +361,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/venue/events-from-wish", isAuthenticated, async (req, res) => {
+  app.post("/api/venue/events-from-wish", isAuthenticated, requireRole("venue", "admin"), async (req, res) => {
     try {
       const userId = (req.user as any)?.claims?.sub;
       if (!userId) return res.status(401).json({ error: "Unauthorized" });
@@ -387,7 +399,17 @@ export async function registerRoutes(
     }
   });
 
-  app.patch("/api/admin/users/:id/role", isAuthenticated, async (req, res) => {
+  app.get("/api/admin/users", isAuthenticated, requireRole("admin"), async (req, res) => {
+    try {
+      const allUsers = await storage.getAllUsers();
+      res.json(allUsers);
+    } catch (error) {
+      console.error("Error fetching users:", error);
+      res.status(500).json({ error: "Failed to fetch users" });
+    }
+  });
+
+  app.patch("/api/admin/users/:id/role", isAuthenticated, requireRole("admin"), async (req, res) => {
     try {
       const { role } = req.body;
       if (!["user", "venue", "admin"].includes(role)) {
