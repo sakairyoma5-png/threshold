@@ -1,11 +1,11 @@
 import { Link } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
 
-export function Footer() {
+export function Footer({ className }: { className?: string }) {
   const { isAuthenticated } = useAuth();
 
   return (
-    <footer className="border-t bg-card/50 mt-16" data-testid="footer">
+    <footer className={`border-t bg-card/50 mt-16 ${className || ""}`} data-testid="footer">
       <div className="max-w-6xl mx-auto px-6 py-10">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-8 mb-8">
           <div>

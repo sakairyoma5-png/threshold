@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Moon, Sun, Bell, User, LogOut, Menu, X } from "lucide-react";
+import { Moon, Sun, Bell, User, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -11,14 +11,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useTheme } from "@/components/theme-provider";
 import { useAuth } from "@/hooks/use-auth";
-import { useState } from "react";
 
 export function Navbar() {
   const { theme, toggleTheme } = useTheme();
   const { user, isAuthenticated } = useAuth();
   const [location] = useLocation();
-  const [mobileOpen, setMobileOpen] = useState(false);
-
   const navLinks = [
     { href: "/", label: "ホーム" },
     { href: "/events", label: "イベント" },
@@ -123,34 +120,8 @@ export function Navbar() {
               </Button>
             )}
 
-            <Button
-              size="icon"
-              variant="ghost"
-              className="md:hidden"
-              onClick={() => setMobileOpen(!mobileOpen)}
-              data-testid="button-mobile-menu"
-            >
-              {mobileOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
-            </Button>
           </div>
         </div>
-
-        {mobileOpen && (
-          <div className="md:hidden pb-4 space-y-1">
-            {navLinks.map((link) => (
-              <Link key={link.href} href={link.href}>
-                <Button
-                  variant="ghost"
-                  className="w-full justify-start font-body text-sm"
-                  onClick={() => setMobileOpen(false)}
-                  data-testid={`link-mobile-${link.label}`}
-                >
-                  {link.label}
-                </Button>
-              </Link>
-            ))}
-          </div>
-        )}
       </div>
     </nav>
   );

@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
+import { MobileBottomNav } from "@/components/mobile-bottom-nav";
 import { useAuth } from "@/hooks/use-auth";
 import Landing from "@/pages/landing";
 import Events from "@/pages/events";
@@ -65,10 +66,11 @@ function AppContent() {
   return (
     <div className="flex flex-col min-h-screen">
       {showNavbar && <Navbar />}
-      <div className="flex-1">
+      <div className="flex-1 pb-16 md:pb-0">
         <Router />
       </div>
-      {showNavbar && <Footer />}
+      {showNavbar && <Footer className="hidden md:block" />}
+      {showNavbar && <MobileBottomNav />}
     </div>
   );
 }

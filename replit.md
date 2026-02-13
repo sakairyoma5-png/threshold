@@ -16,7 +16,7 @@ Japanese-language demand-driven cultural experience platform where events are cr
 
 ### Frontend (client/src/)
 - **Pages**: landing, events, event-detail, discover (AI), wishes, venue, mypage, admin, notifications
-- **Components**: navbar, footer, event-card, mood-selector, threshold-progress
+- **Components**: navbar, footer, mobile-bottom-nav, event-card, mood-selector, threshold-progress
 - **Routing**: wouter with top-level navbar for authenticated users
 - **State**: TanStack Query for server state, react-hook-form for forms
 - **Styling**: Tailwind CSS with dark/light mode, custom gold accent theme
@@ -61,6 +61,11 @@ Japanese-language demand-driven cultural experience platform where events are cr
 - No Stripe/payment integration yet (deferred)
 
 ## Recent Changes
+- 2026-02-13: Mobile bottom navigation (Instagram-style)
+  - Fixed bottom nav bar with 5 icon+label items (ホーム, イベント, おすすめ, リクエスト, マイページ)
+  - Visible only on mobile (md:hidden), replaces hamburger menu
+  - Active state highlights current page
+  - Desktop footer hidden on mobile, main content has bottom padding to avoid overlap
 - 2026-02-13: AI Chat recommendation feature
   - Added chat-based event recommendations to discover page
   - Tab UI: "気分で選ぶ" (mood) / "チャットで相談" (chat)
