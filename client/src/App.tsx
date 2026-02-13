@@ -18,6 +18,7 @@ import Venue from "@/pages/venue";
 import MyPage from "@/pages/mypage";
 import Admin from "@/pages/admin";
 import Notifications from "@/pages/notifications";
+import VenueProfile from "@/pages/venue-profile";
 import NotFound from "@/pages/not-found";
 
 function HomePage() {
@@ -54,6 +55,7 @@ function Router() {
       <Route path="/venue" component={Venue} />
       <Route path="/mypage" component={MyPage} />
       <Route path="/admin" component={Admin} />
+      <Route path="/venues/:id" component={VenueProfile} />
       <Route path="/notifications" component={Notifications} />
       <Route component={NotFound} />
     </Switch>

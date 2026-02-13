@@ -399,6 +399,84 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/venue/profile", isAuthenticated, requireRole("venue", "admin"), async (req, res) => {
+    try {
+      const userId = (req.user as any)?.claims?.sub;
+      if (!userId) return res.status(401).json({ error: "Unauthorized" });
+      const user = await storage.getUser(userId);
+      if (!user) return res.status(404).json({ error: "User not found" });
+      res.json({
+        venueName: user.venueName || "",
+        venueDescription: user.venueDescription || "",
+        venueAddress: user.venueAddress || "",
+        venueArea: user.venueArea || "",
+        venueImageUrl: user.venueImageUrl || "",
+      });
+    } catch (error) {
+      console.error("Error fetching venue profile:", error);
+      res.status(500).json({ error: "Failed to fetch venue profile" });
+    }
+  });
+
+  app.patch("/api/venue/profile", isAuthenticated, requireRole("venue", "admin"), async (req, res) => {
+    try {
+      const userId = (req.user as any)?.claims?.sub;
+      if (!userId) return res.status(401).json({ error: "Unauthorized" });
+      const { venueName, venueDescription, venueAddress, venueArea, venueImageUrl } = req.body;
+      const updated = await storage.updateVenueProfile(userId, {
+        venueName: venueName || undefined,
+        venueDescription: venueDescription || undefined,
+        venueAddress: venueAddress || undefined,
+        venueArea: venueArea || undefined,
+        venueImageUrl: venueImageUrl || undefined,
+      });
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating venue profile:", error);
+      res.status(500).json({ error: "Failed to update venue profile" });
+    }
+  });
+
+  app.get("/api/venues", async (req, res) => {
+    try {
+      const venueOwners = await storage.getVenueOwners();
+      const venues = venueOwners
+        .filter((v: any) => v.venueName)
+        .map((v: any) => ({
+          id: v.id,
+          venueName: v.venueName,
+          venueDescription: v.venueDescription,
+          venueAddress: v.venueAddress,
+          venueArea: v.venueArea,
+          venueImageUrl: v.venueImageUrl,
+        }));
+      res.json(venues);
+    } catch (error) {
+      console.error("Error fetching venues:", error);
+      res.status(500).json({ error: "Failed to fetch venues" });
+    }
+  });
+
+  app.get("/api/venues/:id", async (req, res) => {
+    try {
+      const user = await storage.getUser(req.params.id);
+      if (!user || user.role !== "venue" || !user.venueName) {
+        return res.status(404).json({ error: "Venue not found" });
+      }
+      res.json({
+        id: user.id,
+        venueName: user.venueName,
+        venueDescription: user.venueDescription,
+        venueAddress: user.venueAddress,
+        venueArea: user.venueArea,
+        venueImageUrl: user.venueImageUrl,
+      });
+    } catch (error) {
+      console.error("Error fetching venue:", error);
+      res.status(500).json({ error: "Failed to fetch venue" });
+    }
+  });
+
   app.get("/api/admin/users", isAuthenticated, requireRole("admin"), async (req, res) => {
     try {
       const allUsers = await storage.getAllUsers();

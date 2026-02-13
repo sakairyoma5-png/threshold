@@ -59,6 +59,8 @@ export interface IStorage {
   getAllUsers(): Promise<any[]>;
   getUser(id: string): Promise<any | undefined>;
   updateUserRole(userId: string, role: string): Promise<void>;
+  updateVenueProfile(userId: string, data: { venueName?: string; venueDescription?: string; venueAddress?: string; venueArea?: string; venueImageUrl?: string }): Promise<any>;
+  getVenueOwners(): Promise<any[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -258,6 +260,15 @@ export class DatabaseStorage implements IStorage {
 
   async updateUserRole(userId: string, role: string): Promise<void> {
     await db.update(users).set({ role }).where(eq(users.id, userId));
+  }
+
+  async updateVenueProfile(userId: string, data: { venueName?: string; venueDescription?: string; venueAddress?: string; venueArea?: string; venueImageUrl?: string }): Promise<any> {
+    const [updated] = await db.update(users).set(data).where(eq(users.id, userId)).returning();
+    return updated;
+  }
+
+  async getVenueOwners(): Promise<any[]> {
+    return db.select().from(users).where(eq(users.role, "venue"));
   }
 }
 

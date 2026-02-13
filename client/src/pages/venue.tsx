@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { TrendingUp, Plus, Calendar, Users, ArrowRight, Film, Music, Palette, UtensilsCrossed, BookOpen, Sparkles, Store } from "lucide-react";
+import { TrendingUp, Plus, Calendar, Users, ArrowRight, Film, Music, Palette, UtensilsCrossed, BookOpen, Sparkles, Store, MapPin, Save } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -29,6 +29,16 @@ const categoryIcons: Record<string, any> = {
   reading: BookOpen,
   experience: Sparkles,
 };
+
+const venueProfileSchema = z.object({
+  venueName: z.string().min(1, "店舗名は必須です"),
+  venueDescription: z.string().optional(),
+  venueAddress: z.string().optional(),
+  venueArea: z.string().optional(),
+  venueImageUrl: z.string().optional(),
+});
+
+type VenueProfileForm = z.infer<typeof venueProfileSchema>;
 
 const eventFromWishSchema = z.object({
   title: z.string().min(1, "タイトルは必須です"),
@@ -60,6 +70,7 @@ export default function Venue() {
   const { toast } = useToast();
   const [selectedWish, setSelectedWish] = useState<Wish | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<"requests" | "profile">("requests");
 
   useEffect(() => { document.title = "店舗ダッシュボード - THRESHOLD"; }, []);
 
@@ -68,6 +79,47 @@ export default function Venue() {
       window.location.href = "/api/login";
     }
   }, [isAuthenticated, authLoading]);
+
+  const profileForm = useForm<VenueProfileForm>({
+    resolver: zodResolver(venueProfileSchema),
+    defaultValues: {
+      venueName: "",
+      venueDescription: "",
+      venueAddress: "",
+      venueArea: "",
+      venueImageUrl: "",
+    },
+  });
+
+  const { data: venueProfile, isLoading: profileLoading } = useQuery<VenueProfileForm>({
+    queryKey: ["/api/venue/profile"],
+    enabled: isAuthenticated && (user?.role === "venue" || user?.role === "admin"),
+  });
+
+  useEffect(() => {
+    if (venueProfile) {
+      profileForm.reset({
+        venueName: venueProfile.venueName || "",
+        venueDescription: venueProfile.venueDescription || "",
+        venueAddress: venueProfile.venueAddress || "",
+        venueArea: venueProfile.venueArea || "",
+        venueImageUrl: venueProfile.venueImageUrl || "",
+      });
+    }
+  }, [venueProfile]);
+
+  const profileMutation = useMutation({
+    mutationFn: async (values: VenueProfileForm) => {
+      return apiRequest("PATCH", "/api/venue/profile", values);
+    },
+    onSuccess: () => {
+      toast({ title: "店舗情報を保存しました" });
+      queryClient.invalidateQueries({ queryKey: ["/api/venue/profile"] });
+    },
+    onError: () => {
+      toast({ title: "エラー", description: "保存に失敗しました。", variant: "destructive" });
+    },
+  });
 
   const form = useForm<EventFromWishForm>({
     resolver: zodResolver(eventFromWishSchema),
@@ -215,7 +267,95 @@ export default function Venue() {
           </p>
         </motion.div>
 
-        {topCategories.length > 0 && (
+        <div className="flex items-center gap-2 mb-6">
+          <Button
+            variant={activeTab === "requests" ? "default" : "outline"}
+            size="sm"
+            onClick={() => setActiveTab("requests")}
+            data-testid="tab-requests"
+          >
+            <TrendingUp className="w-3.5 h-3.5 mr-1.5" />
+            リクエスト
+          </Button>
+          <Button
+            variant={activeTab === "profile" ? "default" : "outline"}
+            size="sm"
+            onClick={() => setActiveTab("profile")}
+            data-testid="tab-profile"
+          >
+            <Store className="w-3.5 h-3.5 mr-1.5" />
+            店舗情報
+          </Button>
+        </div>
+
+        {activeTab === "profile" && (
+          <div className="mb-8">
+            {profileLoading ? (
+              <div className="space-y-4">
+                {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-12 rounded-md" />)}
+              </div>
+            ) : (
+              <Card className="p-6">
+                <Form {...profileForm}>
+                  <form
+                    onSubmit={profileForm.handleSubmit((values) => profileMutation.mutate(values))}
+                    className="space-y-4"
+                  >
+                    <FormField control={profileForm.control} name="venueName" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="font-body text-sm">店舗名 *</FormLabel>
+                        <FormControl><Input {...field} placeholder="例: Bar THRESHOLD" className="font-body" data-testid="input-venue-name" /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+
+                    <FormField control={profileForm.control} name="venueDescription" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="font-body text-sm">紹介文</FormLabel>
+                        <FormControl><Textarea {...field} rows={3} placeholder="店舗の雰囲気やコンセプトなど" className="font-body" data-testid="input-venue-description" /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+
+                    <div className="grid sm:grid-cols-2 gap-4">
+                      <FormField control={profileForm.control} name="venueAddress" render={({ field }) => (
+                        <FormItem>
+                          <FormLabel className="font-body text-sm">住所</FormLabel>
+                          <FormControl><Input {...field} placeholder="例: 東京都渋谷区..." className="font-body" data-testid="input-venue-address" /></FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )} />
+                      <FormField control={profileForm.control} name="venueArea" render={({ field }) => (
+                        <FormItem>
+                          <FormLabel className="font-body text-sm">エリア</FormLabel>
+                          <FormControl><Input {...field} placeholder="例: 渋谷・原宿" className="font-body" data-testid="input-venue-area" /></FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )} />
+                    </div>
+
+                    <FormField control={profileForm.control} name="venueImageUrl" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="font-body text-sm">写真URL</FormLabel>
+                        <FormControl><Input {...field} placeholder="https://..." className="font-body" data-testid="input-venue-image" /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+
+                    <div className="pt-2">
+                      <Button type="submit" disabled={profileMutation.isPending} data-testid="button-save-profile">
+                        <Save className="w-4 h-4 mr-2" />
+                        {profileMutation.isPending ? "保存中..." : "保存する"}
+                      </Button>
+                    </div>
+                  </form>
+                </Form>
+              </Card>
+            )}
+          </div>
+        )}
+
+        {activeTab === "requests" && topCategories.length > 0 && (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8">
             {topCategories.map(([cat, count]) => {
               const Icon = categoryIcons[cat] || Sparkles;
@@ -235,6 +375,8 @@ export default function Venue() {
           </div>
         )}
 
+        {activeTab === "requests" && (
+        <>
         <div className="flex items-center gap-2 mb-4">
           <TrendingUp className="w-4 h-4 text-primary" />
           <h2 className="font-display text-xl font-semibold tracking-wide text-foreground" data-testid="text-demand-heading">
@@ -323,6 +465,9 @@ export default function Venue() {
             <p className="font-body text-sm text-muted-foreground">まだ承認済みのリクエストがありません。</p>
             <p className="font-body text-xs text-muted-foreground mt-1">運営の承認をお待ちください。</p>
           </div>
+        )}
+
+        </>
         )}
 
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
