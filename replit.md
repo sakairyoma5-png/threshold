@@ -15,7 +15,7 @@ Japanese-language demand-driven cultural experience platform where events are cr
 ## Project Architecture
 
 ### Frontend (client/src/)
-- **Pages**: landing, events, event-detail, discover (AI), wishes, venue, mypage, admin, notifications
+- **Pages**: landing, home (dashboard), events, event-detail, discover (AI), wishes, venue, mypage, admin, notifications
 - **Components**: navbar, footer, mobile-bottom-nav, event-card, mood-selector, threshold-progress
 - **Routing**: wouter with top-level navbar for authenticated users
 - **State**: TanStack Query for server state, react-hook-form for forms
