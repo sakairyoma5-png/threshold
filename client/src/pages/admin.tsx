@@ -233,11 +233,11 @@ export default function Admin() {
                             <SelectTrigger data-testid="select-mood"><SelectValue placeholder="選択" /></SelectTrigger>
                           </FormControl>
                           <SelectContent>
-                            <SelectItem value="immersion">没入の夜</SelectItem>
-                            <SelectItem value="serendipity">偶然の夜</SelectItem>
-                            <SelectItem value="liberation">解放の夜</SelectItem>
-                            <SelectItem value="contemplation">思索の夜</SelectItem>
-                            <SelectItem value="solitude">孤独の夜</SelectItem>
+                            <SelectItem value="immersion">じっくり没入</SelectItem>
+                            <SelectItem value="serendipity">新しい発見</SelectItem>
+                            <SelectItem value="liberation">気分転換</SelectItem>
+                            <SelectItem value="contemplation">じっくり考える</SelectItem>
+                            <SelectItem value="solitude">ひとりの時間</SelectItem>
                           </SelectContent>
                         </Select>
                         <FormMessage />

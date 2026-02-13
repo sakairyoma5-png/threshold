@@ -7,7 +7,7 @@ export default function NotFound() {
       <div className="text-center space-y-4 px-4">
         <h1 className="font-display text-6xl font-bold tracking-wider text-foreground">404</h1>
         <p className="font-display text-lg text-muted-foreground tracking-wide">
-          この夜は、まだ存在しない。
+          ページが見つかりません
         </p>
         <Link href="/">
           <Button variant="outline" data-testid="link-back-home" className="mt-4">

@@ -19,7 +19,7 @@ export function MoodSelector({ selected, onSelect }: MoodSelectorProps) {
   return (
     <div className="space-y-4">
       <h2 className="font-display text-xl tracking-wide text-center text-foreground">
-        今夜のあなたに近いものは？
+        今の気分は？
       </h2>
       <div className="grid gap-3">
         {MOODS.map((mood, index) => {
