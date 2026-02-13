@@ -1,0 +1,446 @@
+import { useState, useEffect } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { motion } from "framer-motion";
+import { Plus, Calendar, Users, TrendingUp, Ticket } from "lucide-react";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Separator } from "@/components/ui/separator";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { useAuth } from "@/hooks/use-auth";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { MOOD_LABELS, STATUS_LABELS } from "@/lib/constants";
+import type { Event, Booking } from "@shared/models/threshold";
+
+const createEventSchema = z.object({
+  title: z.string().min(1, "タイトルは必須です"),
+  subtitle: z.string().optional(),
+  description: z.string().min(1, "説明は必須です"),
+  mood: z.enum(["immersion", "serendipity", "liberation", "contemplation", "solitude"]),
+  category: z.string().min(1, "カテゴリは必須です"),
+  venue: z.string().min(1, "会場は必須です"),
+  venueAddress: z.string().optional(),
+  date: z.string().min(1, "日程は必須です"),
+  startTime: z.string().min(1, "開始時間は必須です"),
+  endTime: z.string().optional(),
+  doorOpenTime: z.string().optional(),
+  minAttendees: z.coerce.number().min(1).default(10),
+  maxAttendees: z.coerce.number().min(1).default(30),
+  standardPrice: z.coerce.number().min(0).default(4500),
+  premiumPrice: z.coerce.number().optional(),
+  vipPrice: z.coerce.number().optional(),
+  standardSeats: z.coerce.number().min(1).default(20),
+  premiumSeats: z.coerce.number().optional(),
+  vipSeats: z.coerce.number().optional(),
+  copyLine: z.string().optional(),
+  themeFood: z.string().optional(),
+  themeDrink: z.string().optional(),
+  imageUrl: z.string().url().optional().or(z.literal("")),
+});
+
+type CreateEventForm = z.infer<typeof createEventSchema>;
+
+export default function Admin() {
+  const { user, isAuthenticated, isLoading: authLoading } = useAuth();
+  const { toast } = useToast();
+  const [dialogOpen, setDialogOpen] = useState(false);
+
+  useEffect(() => {
+    document.title = "管理画面 - THRESHOLD";
+    if (!authLoading && !isAuthenticated) {
+      window.location.href = "/api/login";
+    }
+  }, [isAuthenticated, authLoading]);
+
+  const form = useForm<CreateEventForm>({
+    resolver: zodResolver(createEventSchema),
+    defaultValues: {
+      title: "",
+      subtitle: "",
+      description: "",
+      mood: "immersion",
+      category: "",
+      venue: "",
+      venueAddress: "",
+      date: "",
+      startTime: "",
+      endTime: "",
+      doorOpenTime: "",
+      minAttendees: 10,
+      maxAttendees: 30,
+      standardPrice: 4500,
+      standardSeats: 20,
+      copyLine: "",
+      themeFood: "",
+      themeDrink: "",
+      imageUrl: "",
+    },
+  });
+
+  const { data: events, isLoading } = useQuery<Event[]>({
+    queryKey: ["/api/events"],
+    enabled: isAuthenticated,
+  });
+
+  const { data: allBookings } = useQuery<Booking[]>({
+    queryKey: ["/api/admin/bookings"],
+    enabled: isAuthenticated,
+  });
+
+  const createMutation = useMutation({
+    mutationFn: async (values: CreateEventForm) => {
+      const data = {
+        ...values,
+        date: new Date(values.date).toISOString(),
+        status: "open" as const,
+        premiumPrice: values.premiumPrice || undefined,
+        vipPrice: values.vipPrice || undefined,
+        premiumSeats: values.premiumSeats || undefined,
+        vipSeats: values.vipSeats || undefined,
+        imageUrl: values.imageUrl || undefined,
+        subtitle: values.subtitle || undefined,
+        venueAddress: values.venueAddress || undefined,
+        endTime: values.endTime || undefined,
+        doorOpenTime: values.doorOpenTime || undefined,
+        copyLine: values.copyLine || undefined,
+        themeFood: values.themeFood || undefined,
+        themeDrink: values.themeDrink || undefined,
+      };
+      return apiRequest("POST", "/api/events", data);
+    },
+    onSuccess: () => {
+      toast({ title: "イベントを作成しました" });
+      queryClient.invalidateQueries({ queryKey: ["/api/events"] });
+      setDialogOpen(false);
+      form.reset();
+    },
+    onError: () => {
+      toast({ title: "エラー", description: "作成できませんでした。", variant: "destructive" });
+    },
+  });
+
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-background p-8">
+        <Skeleton className="h-8 w-48 mb-8" />
+        <div className="grid sm:grid-cols-3 gap-4">
+          {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-24" />)}
+        </div>
+      </div>
+    );
+  }
+
+  const totalRevenue = allBookings?.reduce((sum, b) => sum + b.totalPrice, 0) || 0;
+  const totalBookings = allBookings?.length || 0;
+  const activeEvents = events?.filter((e) => e.status === "open" || e.status === "threshold_met").length || 0;
+
+  return (
+    <div className="min-h-screen bg-background">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
+        <div className="flex items-center justify-between gap-4 mb-8 flex-wrap">
+          <div>
+            <h1 className="font-display text-3xl font-bold tracking-wider text-foreground" data-testid="text-admin-title">
+              管理画面
+            </h1>
+            <p className="font-body text-sm text-muted-foreground" data-testid="text-admin-subtitle">イベントと予約の管理</p>
+          </div>
+
+          <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+            <DialogTrigger asChild>
+              <Button data-testid="button-create-event">
+                <Plus className="w-4 h-4 mr-2" />
+                夜を作る
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+              <DialogHeader>
+                <DialogTitle className="font-display tracking-wider" data-testid="text-dialog-title">新しい夜を作る</DialogTitle>
+              </DialogHeader>
+              <Form {...form}>
+                <form
+                  onSubmit={form.handleSubmit((values) => createMutation.mutate(values))}
+                  className="space-y-4"
+                >
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <FormField control={form.control} name="title" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="font-body text-sm">タイトル *</FormLabel>
+                        <FormControl><Input {...field} className="font-body" data-testid="input-title" /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                    <FormField control={form.control} name="subtitle" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="font-body text-sm">サブタイトル</FormLabel>
+                        <FormControl><Input {...field} className="font-body" data-testid="input-subtitle" /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                  </div>
+
+                  <FormField control={form.control} name="description" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="font-body text-sm">説明 *</FormLabel>
+                      <FormControl><Textarea {...field} rows={4} className="font-body" data-testid="input-description" /></FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+
+                  <FormField control={form.control} name="copyLine" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="font-body text-sm">コピーライン</FormLabel>
+                      <FormControl><Input {...field} placeholder="一行のキャッチコピー" className="font-body" data-testid="input-copyline" /></FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <FormField control={form.control} name="mood" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="font-body text-sm">気分 *</FormLabel>
+                        <Select onValueChange={field.onChange} defaultValue={field.value}>
+                          <FormControl>
+                            <SelectTrigger data-testid="select-mood"><SelectValue placeholder="選択" /></SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            <SelectItem value="immersion">没入の夜</SelectItem>
+                            <SelectItem value="serendipity">偶然の夜</SelectItem>
+                            <SelectItem value="liberation">解放の夜</SelectItem>
+                            <SelectItem value="contemplation">思索の夜</SelectItem>
+                            <SelectItem value="solitude">孤独の夜</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                    <FormField control={form.control} name="category" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="font-body text-sm">カテゴリ *</FormLabel>
+                        <Select onValueChange={field.onChange} defaultValue={field.value}>
+                          <FormControl>
+                            <SelectTrigger data-testid="select-category"><SelectValue placeholder="選択" /></SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            <SelectItem value="night-screening">ナイト上映</SelectItem>
+                            <SelectItem value="night-art">夜の貸切美術鑑賞</SelectItem>
+                            <SelectItem value="intimate-live">超近距離ライブ</SelectItem>
+                            <SelectItem value="night-reading">深夜朗読会</SelectItem>
+                            <SelectItem value="night-tasting">闇のテイスティング</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                  </div>
+
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <FormField control={form.control} name="venue" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="font-body text-sm">会場 *</FormLabel>
+                        <FormControl><Input {...field} className="font-body" data-testid="input-venue" /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                    <FormField control={form.control} name="venueAddress" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="font-body text-sm">住所</FormLabel>
+                        <FormControl><Input {...field} className="font-body" data-testid="input-venue-address" /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                  </div>
+
+                  <div className="grid sm:grid-cols-3 gap-4">
+                    <FormField control={form.control} name="date" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="font-body text-sm">日程 *</FormLabel>
+                        <FormControl><Input {...field} type="date" className="font-body" data-testid="input-date" /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                    <FormField control={form.control} name="startTime" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="font-body text-sm">開始時間 *</FormLabel>
+                        <FormControl><Input {...field} type="time" className="font-body" data-testid="input-start-time" /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                    <FormField control={form.control} name="endTime" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="font-body text-sm">終了時間</FormLabel>
+                        <FormControl><Input {...field} type="time" className="font-body" data-testid="input-end-time" /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                  </div>
+
+                  <Separator />
+
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <FormField control={form.control} name="minAttendees" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="font-body text-sm">最少催行人数 *</FormLabel>
+                        <FormControl><Input {...field} type="number" className="font-body" data-testid="input-min" /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                    <FormField control={form.control} name="maxAttendees" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="font-body text-sm">定員 *</FormLabel>
+                        <FormControl><Input {...field} type="number" className="font-body" data-testid="input-max" /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                  </div>
+
+                  <div className="grid sm:grid-cols-3 gap-4">
+                    <FormField control={form.control} name="standardPrice" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="font-body text-sm">STANDARD価格 (円) *</FormLabel>
+                        <FormControl><Input {...field} type="number" className="font-body" data-testid="input-price-standard" /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                    <FormField control={form.control} name="premiumPrice" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="font-body text-sm">PREMIUM価格 (円)</FormLabel>
+                        <FormControl><Input {...field} type="number" className="font-body" data-testid="input-price-premium" /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                    <FormField control={form.control} name="vipPrice" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="font-body text-sm">VIP価格 (円)</FormLabel>
+                        <FormControl><Input {...field} type="number" className="font-body" data-testid="input-price-vip" /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                  </div>
+
+                  <Separator />
+
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <FormField control={form.control} name="themeFood" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="font-body text-sm">テーマフード</FormLabel>
+                        <FormControl><Input {...field} placeholder="無花果のタルト" className="font-body" data-testid="input-theme-food" /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                    <FormField control={form.control} name="themeDrink" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="font-body text-sm">テーマドリンク</FormLabel>
+                        <FormControl><Input {...field} placeholder="ビターな赤ワイン" className="font-body" data-testid="input-theme-drink" /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                  </div>
+
+                  <FormField control={form.control} name="imageUrl" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="font-body text-sm">画像URL</FormLabel>
+                      <FormControl><Input {...field} type="url" className="font-body" data-testid="input-image-url" /></FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+
+                  <div className="flex justify-end gap-2 pt-4">
+                    <Button type="button" variant="outline" onClick={() => setDialogOpen(false)} data-testid="button-cancel">
+                      キャンセル
+                    </Button>
+                    <Button type="submit" disabled={createMutation.isPending} data-testid="button-submit-event">
+                      {createMutation.isPending ? "作成中..." : "夜を作る"}
+                    </Button>
+                  </div>
+                </form>
+              </Form>
+            </DialogContent>
+          </Dialog>
+        </div>
+
+        <div className="grid sm:grid-cols-3 gap-4 mb-8">
+          {[
+            { label: "アクティブなイベント", value: activeEvents, icon: Calendar, testId: "stat-active-events" },
+            { label: "総予約数", value: totalBookings, icon: Ticket, testId: "stat-total-bookings" },
+            { label: "総売上", value: `¥${totalRevenue.toLocaleString()}`, icon: TrendingUp, testId: "stat-total-revenue" },
+          ].map((stat) => (
+            <Card key={stat.label} className="p-4" data-testid={stat.testId}>
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="font-body text-xs text-muted-foreground">{stat.label}</p>
+                  <p className="font-display text-2xl font-bold text-foreground mt-1" data-testid={`text-${stat.testId}`}>{stat.value}</p>
+                </div>
+                <stat.icon className="w-5 h-5 text-muted-foreground" />
+              </div>
+            </Card>
+          ))}
+        </div>
+
+        <h2 className="font-display text-xl font-semibold tracking-wide text-foreground mb-4" data-testid="text-events-heading">
+          イベント一覧
+        </h2>
+
+        {isLoading ? (
+          <div className="space-y-3">
+            {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-16 rounded-md" />)}
+          </div>
+        ) : events && events.length > 0 ? (
+          <div className="space-y-3">
+            {events.map((event) => (
+              <Card key={event.id} className="p-4 hover-elevate" data-testid={`admin-event-${event.id}`}>
+                <div className="flex items-center justify-between gap-4 flex-wrap">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="min-w-0">
+                      <h3 className="font-display text-sm font-semibold tracking-wide text-foreground truncate" data-testid={`text-event-title-${event.id}`}>
+                        {event.title}
+                      </h3>
+                      <div className="flex items-center gap-2 mt-1 flex-wrap">
+                        <Badge variant="secondary" className="text-xs" data-testid={`badge-mood-${event.id}`}>
+                          {MOOD_LABELS[event.mood]}
+                        </Badge>
+                        <Badge variant={event.status === "open" ? "default" : "secondary"} className="text-xs" data-testid={`badge-status-${event.id}`}>
+                          {STATUS_LABELS[event.status as keyof typeof STATUS_LABELS] || event.status}
+                        </Badge>
+                        <span className="text-xs font-body text-muted-foreground" data-testid={`text-event-date-${event.id}`}>
+                          {new Date(event.date).toLocaleDateString("ja-JP")}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-4">
+                    <div className="text-right">
+                      <p className="font-body text-xs text-muted-foreground">参加者</p>
+                      <p className="font-display text-sm font-bold text-foreground" data-testid={`text-attendees-${event.id}`}>
+                        {event.currentAttendees}/{event.minAttendees}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="font-body text-xs text-muted-foreground">成立率</p>
+                      <p className="font-display text-sm font-bold text-foreground" data-testid={`text-threshold-${event.id}`}>
+                        {Math.round((event.currentAttendees / event.minAttendees) * 100)}%
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </Card>
+            ))}
+          </div>
+        ) : (
+          <div className="text-center py-12" data-testid="text-no-events">
+            <Calendar className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
+            <p className="font-body text-sm text-muted-foreground">イベントはまだありません</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
