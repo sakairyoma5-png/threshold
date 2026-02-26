@@ -28,7 +28,7 @@ Japanese-language demand-driven cultural experience platform where events are cr
 - **Chat**: AI chat integration (server/replit_integrations/chat/) - streaming SSE with event context
 
 ### Shared (shared/)
-- **models/threshold.ts**: Events, bookings, favorites, notifications, food vendors, wishes, wish_votes
+- **models/threshold.ts**: Events, bookings, favorites, notifications, food vendors, wishes, wish_votes, venue_applications
 - **models/chat.ts**: Conversations and messages (AI chat)
 - **models/auth.ts**: Users and sessions (Replit Auth) with role enum (user/venue/admin)
 
@@ -43,6 +43,12 @@ Japanese-language demand-driven cultural experience platform where events are cr
 - WISH categories: film, music, art, food, reading, experience
 - WISH statuses: pending → approved/rejected → realized
 - Unique index on wish_votes (userId, wishId) for vote integrity
+
+### Venue Application API Routes
+- POST /api/venue-applications - Submit venue owner application (auth required, role=user only)
+- GET /api/venue-applications/mine - Get own application status (auth required)
+- GET /api/admin/venue-applications - All applications (admin only)
+- PATCH /api/admin/venue-applications/:id/status - Approve/reject (admin only, auto-sets role to venue on approval)
 
 ### WISH API Routes
 - GET /api/wishes - All wishes
@@ -61,6 +67,13 @@ Japanese-language demand-driven cultural experience platform where events are cr
 - No Stripe/payment integration yet (deferred)
 
 ## Recent Changes
+- 2026-02-26: Auto-seed on startup & venue owner application system
+  - server/seed.ts: Idempotent seed (6 events, 8 wishes, admin role) runs on server startup
+  - Fixes production data sync issue (deployed DB was empty, admin role was "user")
+  - venue_applications table: id, userId, businessName, description, address, area, status, adminNote
+  - Mypage: venue owner application form (role=user only), status display (pending/approved/rejected)
+  - Admin: "店舗申請" tab with approve/reject, auto role change + venue profile copy on approval
+  - Landing page: added "使い方" (4-step guide) and "店舗オーナーの方へ" (3-step venue signup guide) sections
 - 2026-02-13: Role-based access control (RBAC)
   - requireRole() middleware on server protects admin/venue API endpoints
   - Admin page: frontend access check (non-admin sees denied screen), user management tab (list all users, change roles)

@@ -211,3 +211,31 @@ export type Wish = typeof wishes.$inferSelect;
 export type InsertWish = z.infer<typeof insertWishSchema>;
 export type WishVote = typeof wishVotes.$inferSelect;
 export type InsertWishVote = z.infer<typeof insertWishVoteSchema>;
+
+export const venueApplications = pgTable("venue_applications", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  businessName: text("business_name").notNull(),
+  description: text("description"),
+  address: text("address"),
+  area: text("area"),
+  status: varchar("status").notNull().default("pending"),
+  adminNote: text("admin_note"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const venueApplicationsRelations = relations(venueApplications, ({ one }) => ({
+  user: one(users, { fields: [venueApplications.userId], references: [users.id] }),
+}));
+
+export const insertVenueApplicationSchema = createInsertSchema(venueApplications).omit({
+  id: true,
+  status: true,
+  adminNote: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type VenueApplication = typeof venueApplications.$inferSelect;
+export type InsertVenueApplication = z.infer<typeof insertVenueApplicationSchema>;

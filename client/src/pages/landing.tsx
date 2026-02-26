@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { motion } from "framer-motion";
-import { ArrowRight, Users, Eye, Sparkles } from "lucide-react";
+import { ArrowRight, Users, Eye, Sparkles, Store, Search, Ticket, CheckCircle, ClipboardList, UserCheck, LayoutDashboard } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export default function Landing() {
@@ -139,6 +139,161 @@ export default function Landing() {
               </motion.div>
             ))}
           </div>
+        </div>
+      </section>
+
+      <section className="py-24 px-4 sm:px-6 bg-card/50">
+        <div className="max-w-5xl mx-auto">
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            transition={{ duration: 0.6 }}
+            className="text-center mb-16"
+          >
+            <h2 className="font-display text-3xl sm:text-4xl font-bold tracking-wider text-foreground mb-4">
+              使い方
+            </h2>
+            <p className="font-body text-muted-foreground max-w-lg mx-auto">
+              アカウント作成から参加まで、かんたん4ステップ。
+            </p>
+          </motion.div>
+
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {[
+              {
+                icon: UserCheck,
+                step: "01",
+                title: "アカウント作成",
+                description: "「はじめる」ボタンからログインするだけ。面倒な登録は不要です。",
+              },
+              {
+                icon: Search,
+                step: "02",
+                title: "イベントを探す",
+                description: "気分やカテゴリからイベントを検索。AIがあなたに合った体験を提案します。",
+              },
+              {
+                icon: Ticket,
+                step: "03",
+                title: "予約する",
+                description: "気になるイベントを見つけたら予約。まだ成立前でも予約できます。",
+              },
+              {
+                icon: CheckCircle,
+                step: "04",
+                title: "開催決定",
+                description: "最少催行人数に達したらイベント成立。通知でお知らせします。",
+              },
+            ].map((item, index) => (
+              <motion.div
+                key={item.step}
+                initial={{ opacity: 0, y: 20 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                transition={{ duration: 0.6, delay: index * 0.1 }}
+                className="relative text-center space-y-3 p-6 rounded-lg border border-border/50 bg-background"
+              >
+                <span className="font-display text-3xl font-bold text-primary/20">{item.step}</span>
+                <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center mx-auto">
+                  <item.icon className="w-5 h-5 text-primary" />
+                </div>
+                <h3 className="font-display text-base font-semibold tracking-wide text-foreground">
+                  {item.title}
+                </h3>
+                <p className="font-body text-xs text-muted-foreground leading-relaxed">
+                  {item.description}
+                </p>
+              </motion.div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section id="for-venues" className="py-24 px-4 sm:px-6">
+        <div className="max-w-5xl mx-auto">
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            transition={{ duration: 0.6 }}
+            className="text-center mb-16"
+          >
+            <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center mx-auto mb-6">
+              <Store className="w-8 h-8 text-primary" />
+            </div>
+            <h2 className="font-display text-3xl sm:text-4xl font-bold tracking-wider text-foreground mb-4">
+              店舗オーナーの方へ
+            </h2>
+            <p className="font-body text-muted-foreground max-w-xl mx-auto">
+              THRESHOLDに店舗を登録して、需要のあるイベントを開催しませんか？
+              ユーザーのリクエストに応えるかたちでイベントを企画できます。
+            </p>
+          </motion.div>
+
+          <div className="grid md:grid-cols-3 gap-8 mb-12">
+            {[
+              {
+                icon: ClipboardList,
+                step: "ステップ 1",
+                title: "申請する",
+                description: "マイページの「店舗オーナー申請」フォームから、店舗名・説明・エリアなどを入力して申請します。",
+              },
+              {
+                icon: CheckCircle,
+                step: "ステップ 2",
+                title: "審査・承認",
+                description: "運営チームが内容を確認し、承認されると店舗オーナーとしての機能が使えるようになります。",
+              },
+              {
+                icon: LayoutDashboard,
+                step: "ステップ 3",
+                title: "イベントを企画",
+                description: "店舗ダッシュボードから、ユーザーのリクエストを参考にイベントを作成・管理できます。",
+              },
+            ].map((item, index) => (
+              <motion.div
+                key={item.title}
+                initial={{ opacity: 0, y: 20 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                transition={{ duration: 0.6, delay: index * 0.15 }}
+                className="text-center space-y-3 p-6 rounded-lg border border-primary/20 bg-primary/5"
+              >
+                <span className="font-body text-xs text-primary tracking-wider">{item.step}</span>
+                <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center mx-auto">
+                  <item.icon className="w-5 h-5 text-primary" />
+                </div>
+                <h3 className="font-display text-base font-semibold tracking-wide text-foreground">
+                  {item.title}
+                </h3>
+                <p className="font-body text-xs text-muted-foreground leading-relaxed">
+                  {item.description}
+                </p>
+              </motion.div>
+            ))}
+          </div>
+
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            transition={{ duration: 0.6, delay: 0.3 }}
+            className="text-center"
+          >
+            <Button
+              size="lg"
+              data-testid="button-venue-signup"
+              onClick={() => { window.location.href = "/api/login"; }}
+              className="min-w-[240px]"
+            >
+              店舗オーナーとして登録する
+              <ArrowRight className="w-4 h-4 ml-2" />
+            </Button>
+            <p className="font-body text-xs text-muted-foreground mt-3">
+              ログイン後、マイページから申請できます
+            </p>
+          </motion.div>
         </div>
       </section>
 

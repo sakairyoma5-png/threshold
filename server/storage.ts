@@ -1,6 +1,6 @@
 import {
   events, bookings, favorites, notifications, foodVendors, eventFoodMappings,
-  wishes, wishVotes,
+  wishes, wishVotes, venueApplications,
   type Event, type InsertEvent,
   type Booking, type InsertBooking,
   type Favorite, type InsertFavorite,
@@ -9,6 +9,7 @@ import {
   type EventFoodMapping, type InsertEventFoodMapping,
   type Wish, type InsertWish,
   type WishVote, type InsertWishVote,
+  type VenueApplication, type InsertVenueApplication,
 } from "@shared/schema";
 import { users } from "@shared/schema";
 import { db } from "./db";
@@ -61,6 +62,11 @@ export interface IStorage {
   updateUserRole(userId: string, role: string): Promise<void>;
   updateVenueProfile(userId: string, data: { venueName?: string; venueDescription?: string; venueAddress?: string; venueArea?: string; venueImageUrl?: string }): Promise<any>;
   getVenueOwners(): Promise<any[]>;
+
+  createVenueApplication(app: InsertVenueApplication): Promise<VenueApplication>;
+  getVenueApplications(): Promise<VenueApplication[]>;
+  getVenueApplicationByUser(userId: string): Promise<VenueApplication | undefined>;
+  updateVenueApplicationStatus(id: number, status: string, adminNote?: string): Promise<VenueApplication | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -269,6 +275,27 @@ export class DatabaseStorage implements IStorage {
 
   async getVenueOwners(): Promise<any[]> {
     return db.select().from(users).where(eq(users.role, "venue"));
+  }
+
+  async createVenueApplication(app: InsertVenueApplication): Promise<VenueApplication> {
+    const [created] = await db.insert(venueApplications).values(app).returning();
+    return created;
+  }
+
+  async getVenueApplications(): Promise<VenueApplication[]> {
+    return db.select().from(venueApplications).orderBy(desc(venueApplications.createdAt));
+  }
+
+  async getVenueApplicationByUser(userId: string): Promise<VenueApplication | undefined> {
+    const [app] = await db.select().from(venueApplications).where(eq(venueApplications.userId, userId)).orderBy(desc(venueApplications.createdAt));
+    return app || undefined;
+  }
+
+  async updateVenueApplicationStatus(id: number, status: string, adminNote?: string): Promise<VenueApplication | undefined> {
+    const updateData: any = { status, updatedAt: new Date() };
+    if (adminNote !== undefined) updateData.adminNote = adminNote;
+    const [updated] = await db.update(venueApplications).set(updateData).where(eq(venueApplications.id, id)).returning();
+    return updated || undefined;
   }
 }
 
