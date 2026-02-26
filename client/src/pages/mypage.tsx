@@ -1,16 +1,23 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { useEffect } from "react";
 import { motion } from "framer-motion";
-import { Calendar, Ticket, Heart, Bell, User } from "lucide-react";
+import { Calendar, Ticket, Heart, Bell, User, Store, MapPin, Clock, CheckCircle, XCircle } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 import { MOOD_LABELS, STATUS_LABELS, TIER_LABELS } from "@/lib/constants";
 import type { Booking, Event, Notification } from "@shared/models/threshold";
 
@@ -18,10 +25,41 @@ interface BookingWithEvent extends Booking {
   event?: Event;
 }
 
+interface VenueApplication {
+  id: number;
+  userId: string;
+  businessName: string;
+  description: string | null;
+  address: string | null;
+  area: string | null;
+  status: string;
+  adminNote: string | null;
+  createdAt: string;
+}
+
+const venueApplicationFormSchema = z.object({
+  businessName: z.string().min(1, "店舗名は必須です").max(100),
+  description: z.string().max(500).optional(),
+  address: z.string().max(200).optional(),
+  area: z.string().max(50).optional(),
+});
+
+type VenueApplicationFormValues = z.infer<typeof venueApplicationFormSchema>;
+
 export default function MyPage() {
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
   const { toast } = useToast();
   const [, navigate] = useLocation();
+
+  const form = useForm<VenueApplicationFormValues>({
+    resolver: zodResolver(venueApplicationFormSchema),
+    defaultValues: {
+      businessName: "",
+      description: "",
+      address: "",
+      area: "",
+    },
+  });
 
   useEffect(() => { document.title = "マイページ - THRESHOLD"; }, []);
 
@@ -42,6 +80,30 @@ export default function MyPage() {
     enabled: isAuthenticated,
   });
 
+  const { data: venueApplication, isLoading: applicationLoading } = useQuery<VenueApplication | null>({
+    queryKey: ["/api/venue-applications/mine"],
+    enabled: isAuthenticated && user?.role === "user",
+  });
+
+  const applyMutation = useMutation({
+    mutationFn: async (values: VenueApplicationFormValues) => {
+      return apiRequest("POST", "/api/venue-applications", {
+        businessName: values.businessName,
+        description: values.description || undefined,
+        address: values.address || undefined,
+        area: values.area || undefined,
+      });
+    },
+    onSuccess: () => {
+      toast({ title: "申請を送信しました", description: "審査結果は通知でお知らせします。" });
+      queryClient.invalidateQueries({ queryKey: ["/api/venue-applications/mine"] });
+      form.reset();
+    },
+    onError: () => {
+      toast({ title: "申請に失敗しました", description: "もう一度お試しください。", variant: "destructive" });
+    },
+  });
+
   if (authLoading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
@@ -51,6 +113,12 @@ export default function MyPage() {
   }
 
   if (!isAuthenticated) return null;
+
+  const APPLICATION_STATUS_MAP: Record<string, { label: string; variant: "default" | "secondary" | "destructive"; icon: typeof Clock }> = {
+    pending: { label: "審査中", variant: "secondary", icon: Clock },
+    approved: { label: "承認済み", variant: "default", icon: CheckCircle },
+    rejected: { label: "見送り", variant: "destructive", icon: XCircle },
+  };
 
   return (
     <div className="min-h-screen bg-background">
@@ -130,8 +198,8 @@ export default function MyPage() {
             ) : (
               <div className="text-center py-12">
                 <Ticket className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
-                <p className="font-body text-sm text-muted-foreground mb-4">まだ予約がありません</p>
-                <Button variant="outline" size="sm" onClick={() => navigate("/events")}>
+                <p className="font-body text-sm text-muted-foreground mb-4" data-testid="text-no-bookings">まだ予約がありません</p>
+                <Button variant="outline" size="sm" onClick={() => navigate("/events")} data-testid="button-find-events">
                   イベントを探す
                 </Button>
               </div>
@@ -158,11 +226,137 @@ export default function MyPage() {
             ) : (
               <div className="text-center py-12">
                 <Bell className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
-                <p className="font-body text-sm text-muted-foreground">通知はありません</p>
+                <p className="font-body text-sm text-muted-foreground" data-testid="text-no-notifications">通知はありません</p>
               </div>
             )}
           </TabsContent>
         </Tabs>
+
+        {user?.role === "user" && (
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, delay: 0.2 }}
+            className="mt-10"
+          >
+            <div className="flex items-center gap-2 mb-4">
+              <Store className="w-5 h-5 text-primary" />
+              <h2 className="font-display text-xl font-bold tracking-wide text-foreground" data-testid="text-venue-application-heading">
+                店舗オーナー申請
+              </h2>
+            </div>
+            <p className="font-body text-sm text-muted-foreground mb-6" data-testid="text-venue-application-description">
+              お店やスペースをお持ちの方は、店舗オーナーとして登録できます。承認後、イベントの企画・管理ができるようになります。
+            </p>
+
+            {applicationLoading ? (
+              <Skeleton className="h-32 rounded-md" />
+            ) : venueApplication ? (
+              <Card className="p-6" data-testid="card-venue-application-status">
+                <div className="flex items-start gap-3">
+                  {(() => {
+                    const statusInfo = APPLICATION_STATUS_MAP[venueApplication.status] || APPLICATION_STATUS_MAP.pending;
+                    const StatusIcon = statusInfo.icon;
+                    return (
+                      <>
+                        <StatusIcon className={`w-5 h-5 mt-0.5 shrink-0 ${
+                          venueApplication.status === "approved" ? "text-primary" :
+                          venueApplication.status === "rejected" ? "text-destructive" :
+                          "text-muted-foreground"
+                        }`} />
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 mb-2">
+                            <h3 className="font-display text-sm font-semibold text-foreground" data-testid="text-application-business-name">
+                              {venueApplication.businessName}
+                            </h3>
+                            <Badge variant={statusInfo.variant} className="text-xs" data-testid="badge-application-status">
+                              {statusInfo.label}
+                            </Badge>
+                          </div>
+                          <p className="font-body text-xs text-muted-foreground" data-testid="text-application-date">
+                            申請日: {new Date(venueApplication.createdAt).toLocaleDateString("ja-JP")}
+                          </p>
+                          {venueApplication.adminNote && (
+                            <p className="font-body text-xs text-muted-foreground mt-2 p-2 bg-muted/50 rounded" data-testid="text-admin-note">
+                              {venueApplication.adminNote}
+                            </p>
+                          )}
+                          {venueApplication.status === "rejected" && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="mt-3"
+                              data-testid="button-reapply"
+                              onClick={() => {
+                                queryClient.setQueryData(["/api/venue-applications/mine"], null);
+                              }}
+                            >
+                              再申請する
+                            </Button>
+                          )}
+                        </div>
+                      </>
+                    );
+                  })()}
+                </div>
+              </Card>
+            ) : (
+              <Card className="p-6" data-testid="card-venue-application-form">
+                <Form {...form}>
+                  <form onSubmit={form.handleSubmit((values) => applyMutation.mutate(values))} className="space-y-4">
+                    <FormField control={form.control} name="businessName" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="font-body text-sm">店舗名 *</FormLabel>
+                        <FormControl>
+                          <Input {...field} placeholder="例: カフェ・ルミエール" className="font-body" data-testid="input-business-name" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                    <FormField control={form.control} name="description" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="font-body text-sm">店舗の説明</FormLabel>
+                        <FormControl>
+                          <Textarea {...field} placeholder="どんなお店・スペースですか？" rows={3} className="font-body" data-testid="input-venue-description" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                    <div className="grid sm:grid-cols-2 gap-4">
+                      <FormField control={form.control} name="address" render={({ field }) => (
+                        <FormItem>
+                          <FormLabel className="font-body text-sm">住所</FormLabel>
+                          <FormControl>
+                            <Input {...field} placeholder="東京都渋谷区..." className="font-body" data-testid="input-venue-address" />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )} />
+                      <FormField control={form.control} name="area" render={({ field }) => (
+                        <FormItem>
+                          <FormLabel className="font-body text-sm">エリア</FormLabel>
+                          <FormControl>
+                            <Input {...field} placeholder="渋谷 / 新宿 / 六本木..." className="font-body" data-testid="input-venue-area" />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )} />
+                    </div>
+                    <div className="flex justify-end pt-2">
+                      <Button
+                        type="submit"
+                        disabled={applyMutation.isPending}
+                        data-testid="button-submit-application"
+                      >
+                        {applyMutation.isPending ? "送信中..." : "申請する"}
+                      </Button>
+                    </div>
+                  </form>
+                </Form>
+              </Card>
+            )}
+          </motion.div>
+        )}
       </div>
     </div>
   );

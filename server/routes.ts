@@ -2,10 +2,11 @@ import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
-import { insertEventSchema, insertBookingSchema, insertWishSchema } from "@shared/schema";
+import { insertEventSchema, insertBookingSchema, insertWishSchema, insertVenueApplicationSchema } from "@shared/schema";
 import { z } from "zod";
 import OpenAI from "openai";
 import { registerChatRoutes } from "./replit_integrations/chat";
+import { seedDatabase } from "./seed";
 
 function requireRole(...roles: string[]) {
   return async (req: Request, res: Response, next: NextFunction) => {
@@ -46,6 +47,7 @@ export async function registerRoutes(
   await setupAuth(app);
   registerAuthRoutes(app);
   registerChatRoutes(app);
+  await seedDatabase();
 
   app.get("/api/events", async (req, res) => {
     try {
@@ -498,6 +500,106 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error updating user role:", error);
       res.status(500).json({ error: "Failed to update role" });
+    }
+  });
+
+  app.post("/api/venue-applications", isAuthenticated, async (req, res) => {
+    try {
+      const userId = (req.user as any)?.claims?.sub;
+      if (!userId) return res.status(401).json({ error: "Unauthorized" });
+
+      const user = await storage.getUser(userId);
+      if (user?.role !== "user") {
+        return res.status(400).json({ error: "既に店舗オーナーまたは管理者です" });
+      }
+
+      const existing = await storage.getVenueApplicationByUser(userId);
+      if (existing && existing.status === "pending") {
+        return res.status(400).json({ error: "既に申請中です" });
+      }
+
+      const parsed = insertVenueApplicationSchema.safeParse({ ...req.body, userId });
+      if (!parsed.success) {
+        return res.status(400).json({ error: "入力内容に不備があります", details: parsed.error.flatten() });
+      }
+
+      const application = await storage.createVenueApplication(parsed.data);
+      res.status(201).json(application);
+    } catch (error) {
+      console.error("Error creating venue application:", error);
+      res.status(500).json({ error: "申請の送信に失敗しました" });
+    }
+  });
+
+  app.get("/api/venue-applications/mine", isAuthenticated, async (req, res) => {
+    try {
+      const userId = (req.user as any)?.claims?.sub;
+      if (!userId) return res.status(401).json({ error: "Unauthorized" });
+      const application = await storage.getVenueApplicationByUser(userId);
+      res.json(application || null);
+    } catch (error) {
+      console.error("Error fetching venue application:", error);
+      res.status(500).json({ error: "申請状況の取得に失敗しました" });
+    }
+  });
+
+  app.get("/api/admin/venue-applications", isAuthenticated, requireRole("admin"), async (req, res) => {
+    try {
+      const applications = await storage.getVenueApplications();
+      res.json(applications);
+    } catch (error) {
+      console.error("Error fetching venue applications:", error);
+      res.status(500).json({ error: "申請一覧の取得に失敗しました" });
+    }
+  });
+
+  const venueApplicationStatusSchema = z.object({
+    status: z.enum(["approved", "rejected"]),
+    adminNote: z.string().max(500).optional(),
+  });
+
+  app.patch("/api/admin/venue-applications/:id/status", isAuthenticated, requireRole("admin"), async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid ID" });
+
+      const parsed = venueApplicationStatusSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "入力内容に不備があります", details: parsed.error.flatten() });
+      }
+      const { status, adminNote } = parsed.data;
+
+      const application = await storage.updateVenueApplicationStatus(id, status, adminNote);
+      if (!application) return res.status(404).json({ error: "申請が見つかりません" });
+
+      if (status === "approved") {
+        await storage.updateUserRole(application.userId, "venue");
+        await storage.updateVenueProfile(application.userId, {
+          venueName: application.businessName,
+          venueDescription: application.description || undefined,
+          venueAddress: application.address || undefined,
+          venueArea: application.area || undefined,
+        });
+
+        await storage.createNotification({
+          userId: application.userId,
+          title: "店舗オーナー申請が承認されました",
+          message: `「${application.businessName}」の店舗オーナー申請が承認されました。店舗ダッシュボードから情報を管理できます。`,
+          isRead: false,
+        });
+      } else {
+        await storage.createNotification({
+          userId: application.userId,
+          title: "店舗オーナー申請について",
+          message: `申請は現在見送りとなりました。${adminNote ? `理由: ${adminNote}` : "詳細はお問い合わせください。"}`,
+          isRead: false,
+        });
+      }
+
+      res.json(application);
+    } catch (error) {
+      console.error("Error updating venue application:", error);
+      res.status(500).json({ error: "申請の更新に失敗しました" });
     }
   });
 

@@ -22,6 +22,18 @@ import { MOOD_LABELS, STATUS_LABELS, WISH_CATEGORY_LABELS, WISH_STATUS_LABELS } 
 import type { Event, Booking, Wish } from "@shared/models/threshold";
 import type { User } from "@shared/models/auth";
 
+interface VenueApplicationItem {
+  id: number;
+  userId: string;
+  businessName: string;
+  description: string | null;
+  address: string | null;
+  area: string | null;
+  status: string;
+  adminNote: string | null;
+  createdAt: string;
+}
+
 const ROLE_LABELS: Record<string, string> = {
   user: "一般ユーザー",
   venue: "店舗オーナー",
@@ -60,7 +72,7 @@ export default function Admin() {
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
   const { toast } = useToast();
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<"events" | "wishes" | "users">("events");
+  const [activeTab, setActiveTab] = useState<"events" | "wishes" | "users" | "applications">("events");
 
   useEffect(() => {
     document.title = "管理画面 - THRESHOLD";
@@ -160,6 +172,25 @@ export default function Admin() {
     enabled: isAuthenticated && user?.role === "admin",
   });
 
+  const { data: venueApplications, isLoading: applicationsLoading } = useQuery<VenueApplicationItem[]>({
+    queryKey: ["/api/admin/venue-applications"],
+    enabled: isAuthenticated && user?.role === "admin",
+  });
+
+  const applicationMutation = useMutation({
+    mutationFn: async ({ id, status, adminNote }: { id: number; status: string; adminNote?: string }) => {
+      return apiRequest("PATCH", `/api/admin/venue-applications/${id}/status`, { status, adminNote });
+    },
+    onSuccess: (_, { status }) => {
+      toast({ title: status === "approved" ? "承認しました" : "見送りにしました" });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/venue-applications"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
+    },
+    onError: () => {
+      toast({ title: "エラー", variant: "destructive" });
+    },
+  });
+
   const roleMutation = useMutation({
     mutationFn: async ({ id, role }: { id: string; role: string }) => {
       return apiRequest("PATCH", `/api/admin/users/${id}/role`, { role });
@@ -208,6 +239,7 @@ export default function Admin() {
   const totalBookings = allBookings?.length || 0;
   const activeEvents = events?.filter((e) => e.status === "open" || e.status === "threshold_met").length || 0;
   const pendingWishCount = allWishes?.filter((w) => w.status === "pending").length || 0;
+  const pendingAppCount = venueApplications?.filter((a) => a.status === "pending").length || 0;
 
   return (
     <div className="min-h-screen bg-background">
@@ -475,6 +507,18 @@ export default function Admin() {
             )}
           </Button>
           <Button
+            variant={activeTab === "applications" ? "default" : "outline"}
+            size="sm"
+            onClick={() => setActiveTab("applications")}
+            data-testid="tab-applications"
+          >
+            <Store className="w-3.5 h-3.5 mr-1.5" />
+            店舗申請
+            {pendingAppCount > 0 && (
+              <Badge variant="secondary" className="ml-1.5 text-xs">{pendingAppCount}</Badge>
+            )}
+          </Button>
+          <Button
             variant={activeTab === "users" ? "default" : "outline"}
             size="sm"
             onClick={() => setActiveTab("users")}
@@ -561,6 +605,87 @@ export default function Admin() {
               <div className="text-center py-12" data-testid="text-no-wishes-admin">
                 <Heart className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
                 <p className="font-body text-sm text-muted-foreground">リクエストはまだありません</p>
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === "applications" && (
+          <div className="mb-8">
+            {applicationsLoading ? (
+              <div className="space-y-3">
+                {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-20 rounded-md" />)}
+              </div>
+            ) : venueApplications && venueApplications.length > 0 ? (
+              <div className="space-y-3">
+                {venueApplications.map((app) => {
+                  const applicant = allUsers?.find((u) => u.id === app.userId);
+                  return (
+                    <Card key={app.id} className="p-4" data-testid={`application-${app.id}`}>
+                      <div className="flex items-center justify-between gap-4 flex-wrap">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap mb-1">
+                            <h3 className="font-display text-sm font-semibold tracking-wide text-foreground" data-testid={`text-app-business-${app.id}`}>
+                              {app.businessName}
+                            </h3>
+                            <Badge
+                              variant={app.status === "approved" ? "default" : app.status === "rejected" ? "destructive" : "secondary"}
+                              className="text-xs"
+                              data-testid={`badge-app-status-${app.id}`}
+                            >
+                              {app.status === "pending" ? "審査待ち" : app.status === "approved" ? "承認済み" : "見送り"}
+                            </Badge>
+                          </div>
+                          <p className="font-body text-xs text-muted-foreground">
+                            申請者: {applicant ? `${applicant.firstName || ""} ${applicant.lastName || ""}`.trim() || applicant.email : app.userId}
+                          </p>
+                          {app.area && (
+                            <p className="font-body text-xs text-muted-foreground">エリア: {app.area}</p>
+                          )}
+                          {app.description && (
+                            <p className="font-body text-xs text-muted-foreground mt-1 line-clamp-2">{app.description}</p>
+                          )}
+                          <p className="font-body text-xs text-muted-foreground mt-1">
+                            {new Date(app.createdAt).toLocaleDateString("ja-JP")}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {app.status === "pending" && (
+                            <>
+                              <Button
+                                size="sm"
+                                onClick={() => applicationMutation.mutate({ id: app.id, status: "approved" })}
+                                disabled={applicationMutation.isPending}
+                                data-testid={`button-approve-app-${app.id}`}
+                              >
+                                <Check className="w-3.5 h-3.5 mr-1" />
+                                承認
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => applicationMutation.mutate({ id: app.id, status: "rejected" })}
+                                disabled={applicationMutation.isPending}
+                                data-testid={`button-reject-app-${app.id}`}
+                              >
+                                <XIcon className="w-3.5 h-3.5 mr-1" />
+                                見送り
+                              </Button>
+                            </>
+                          )}
+                          {app.status === "approved" && (
+                            <Badge className="text-xs bg-primary/20 text-primary border-primary/30">承認済み</Badge>
+                          )}
+                        </div>
+                      </div>
+                    </Card>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="text-center py-12" data-testid="text-no-applications">
+                <Store className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
+                <p className="font-body text-sm text-muted-foreground">店舗申請はまだありません</p>
               </div>
             )}
           </div>
