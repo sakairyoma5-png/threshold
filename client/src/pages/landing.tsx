@@ -4,7 +4,7 @@ import { ArrowRight, Users, Eye, Sparkles, Store, Search, Ticket, CheckCircle, C
 import { Button } from "@/components/ui/button";
 
 export default function Landing() {
-  useEffect(() => { document.title = "THRESHOLD - あなたの「行きたい」が、夜をつくる"; }, []);
+  useEffect(() => { document.title = "THRESHOLD - あなたの「行きたい」が、実現する"; }, []);
   return (
     <div className="min-h-screen bg-background">
       <section className="relative min-h-[90vh] flex items-center justify-center overflow-hidden">
@@ -41,7 +41,7 @@ export default function Landing() {
             transition={{ duration: 0.8, delay: 0.6 }}
             className="font-display text-lg sm:text-xl text-muted-foreground tracking-wider mb-2"
           >
-            あなたの「行きたい」が、夜をつくる
+            あなたの「行きたい」が、実現する
           </motion.p>
 
           <motion.p
