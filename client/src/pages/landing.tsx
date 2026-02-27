@@ -116,7 +116,7 @@ export default function Landing() {
               {
                 icon: Sparkles,
                 title: "イベント開催",
-                description: "お店やスペースがイベントを企画。みんなで楽しめる特別な夜に。",
+                description: "お店やスペースがイベントを企画。みんなで楽しめる特別な体験に。",
               },
             ].map((item, index) => (
               <motion.div
