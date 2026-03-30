@@ -7,7 +7,7 @@ import { z } from "zod";
 import OpenAI from "openai";
 import { registerChatRoutes } from "./replit_integrations/chat";
 import { seedDatabase } from "./seed";
-import { getUncachableStripeClient } from "./stripeClient";
+import { getUncachableStripeClient, getStripePublishableKey } from "./stripeClient";
 
 function requireRole(...roles: string[]) {
   return async (req: Request, res: Response, next: NextFunction) => {
@@ -57,6 +57,16 @@ export async function registerRoutes(
   registerAuthRoutes(app);
   registerChatRoutes(app);
   await seedDatabase();
+
+  // Stripe publishable key endpoint for frontend
+  app.get("/api/stripe/publishable-key", async (req, res) => {
+    try {
+      const publishableKey = await getStripePublishableKey();
+      res.json({ publishableKey });
+    } catch (error) {
+      res.json({ publishableKey: null });
+    }
+  });
 
   app.get("/api/events", async (req, res) => {
     try {

@@ -16,7 +16,8 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { Event } from "@shared/models/threshold";
 import { Elements, CardElement, useStripe, useElements } from "@stripe/react-stripe-js";
-import { stripePromise } from "@/lib/stripe";
+import { getStripePromise } from "@/lib/stripe";
+import type { Stripe } from "@stripe/stripe-js";
 
 // Inner component that uses Stripe hooks (must be inside Elements provider)
 function PaymentForm({
@@ -149,6 +150,7 @@ export default function EventDetail() {
   const { user, isAuthenticated } = useAuth();
   const { toast } = useToast();
 
+  const [stripePromise, setStripePromise] = useState<Promise<Stripe | null> | null>(null);
   const [bookingDialog, setBookingDialog] = useState<{
     open: boolean;
     tier: string;
@@ -158,6 +160,10 @@ export default function EventDetail() {
   } | null>(null);
 
   const [bookingSuccess, setBookingSuccess] = useState(false);
+
+  useEffect(() => {
+    setStripePromise(getStripePromise());
+  }, []);
 
   const { data: event, isLoading } = useQuery<Event>({
     queryKey: ["/api/events", params.id],
@@ -494,10 +500,10 @@ export default function EventDetail() {
                 onCancel={() => setBookingDialog(null)}
               />
             </Elements>
-          ) : bookingDialog && !stripePromise ? (
+          ) : bookingDialog ? (
             <div className="space-y-4">
               <p className="font-body text-sm text-muted-foreground">
-                Stripeが設定されていません。管理者に連絡してください。
+                決済システムを準備中です。しばらくお待ちください。
               </p>
               <Button variant="outline" onClick={() => setBookingDialog(null)}>閉じる</Button>
             </div>

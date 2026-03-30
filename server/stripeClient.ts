@@ -1,34 +1,79 @@
 import Stripe from 'stripe';
 import { StripeSync } from 'stripe-replit-sync';
 
-let stripeSyncInstance: StripeSync | null = null;
+let connectionSettings: any;
 
-export async function getUncachableStripeClient(): Promise<Stripe> {
-  const apiKey = process.env.STRIPE_SECRET_KEY;
-  if (!apiKey) {
-    throw new Error(
-      'Stripe secret key not found. Make sure the Stripe integration is connected and STRIPE_SECRET_KEY is set.'
-    );
+async function getCredentials() {
+  const hostname = process.env.REPLIT_CONNECTORS_HOSTNAME;
+  const xReplitToken = process.env.REPL_IDENTITY
+    ? 'repl ' + process.env.REPL_IDENTITY
+    : process.env.WEB_REPL_RENEWAL
+      ? 'depl ' + process.env.WEB_REPL_RENEWAL
+      : null;
+
+  if (!xReplitToken) {
+    throw new Error('X-Replit-Token not found for repl/depl');
   }
-  return new Stripe(apiKey, { apiVersion: '2025-05-28.basil' as any });
+
+  const connectorName = 'stripe';
+  const isProduction = process.env.REPLIT_DEPLOYMENT === '1';
+  const targetEnvironment = isProduction ? 'production' : 'development';
+
+  const url = new URL(`https://${hostname}/api/v2/connection`);
+  url.searchParams.set('include_secrets', 'true');
+  url.searchParams.set('connector_names', connectorName);
+  url.searchParams.set('environment', targetEnvironment);
+
+  const response = await fetch(url.toString(), {
+    headers: {
+      'Accept': 'application/json',
+      'X-Replit-Token': xReplitToken,
+    },
+  });
+
+  const data = await response.json();
+  connectionSettings = data.items?.[0];
+
+  if (!connectionSettings || (!connectionSettings.settings.publishable || !connectionSettings.settings.secret)) {
+    throw new Error(`Stripe ${targetEnvironment} connection not found`);
+  }
+
+  return {
+    publishableKey: connectionSettings.settings.publishable,
+    secretKey: connectionSettings.settings.secret,
+  };
 }
 
-export function getStripeSync(): StripeSync {
+// WARNING: Never cache this client.
+export async function getUncachableStripeClient(): Promise<Stripe> {
+  const { secretKey } = await getCredentials();
+  return new Stripe(secretKey, {
+    apiVersion: '2025-05-28.basil' as any,
+  });
+}
+
+export async function getStripePublishableKey(): Promise<string> {
+  const { publishableKey } = await getCredentials();
+  return publishableKey;
+}
+
+export async function getStripeSecretKey(): Promise<string> {
+  const { secretKey } = await getCredentials();
+  return secretKey;
+}
+
+// StripeSync singleton for webhook processing and data sync
+let stripeSyncInstance: StripeSync | null = null;
+
+export async function getStripeSync(): Promise<StripeSync> {
   if (!stripeSyncInstance) {
-    const stripeSecretKey = process.env.STRIPE_SECRET_KEY;
-    const databaseUrl = process.env.DATABASE_URL;
-
-    if (!stripeSecretKey) {
-      throw new Error('STRIPE_SECRET_KEY is required for StripeSync');
-    }
-    if (!databaseUrl) {
-      throw new Error('DATABASE_URL is required for StripeSync');
-    }
-
+    const secretKey = await getStripeSecretKey();
     stripeSyncInstance = new StripeSync({
-      stripeSecretKey,
-      databaseUrl,
-      stripeApiVersion: '2025-05-28.basil' as any,
+      poolConfig: {
+        connectionString: process.env.DATABASE_URL!,
+        max: 2,
+      },
+      stripeSecretKey: secretKey,
     });
   }
   return stripeSyncInstance;
