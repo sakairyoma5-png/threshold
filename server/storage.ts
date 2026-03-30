@@ -67,7 +67,6 @@ export interface IStorage {
   getPendingBookingsByEvent(eventId: number): Promise<Booking[]>;
   getAllActiveBookingsByEvent(eventId: number): Promise<Booking[]>;
   getExistingBooking(userId: string, eventId: number): Promise<Booking | undefined>;
-  updateBookingPaymentIntent(bookingId: number, stripePaymentIntentId: string): Promise<void>;
 
   createVenueApplication(app: InsertVenueApplication): Promise<VenueApplication>;
   getVenueApplications(): Promise<VenueApplication[]>;
@@ -322,10 +321,6 @@ export class DatabaseStorage implements IStorage {
       )
     );
     return booking || undefined;
-  }
-
-  async updateBookingPaymentIntent(bookingId: number, stripePaymentIntentId: string): Promise<void> {
-    await db.update(bookings).set({ stripePaymentIntentId } as any).where(eq(bookings.id, bookingId));
   }
 
   async createVenueApplication(app: InsertVenueApplication): Promise<VenueApplication> {

@@ -145,8 +145,8 @@ export async function registerRoutes(
       const event = await storage.getEvent(eventId);
       if (!event) return res.status(404).json({ error: "Event not found" });
 
-      if (event.status === "completed" || event.status === "cancelled") {
-        return res.status(400).json({ error: "Event is no longer available" });
+      if (event.status === "completed" || event.status === "cancelled" || event.status === "confirmed") {
+        return res.status(400).json({ error: "Event is no longer available for booking" });
       }
 
       if (event.currentAttendees + quantity > event.maxAttendees) {
@@ -213,8 +213,8 @@ export async function registerRoutes(
       const event = await storage.getEvent(eventId);
       if (!event) return res.status(404).json({ error: "Event not found" });
 
-      if (event.status === "completed" || event.status === "cancelled") {
-        return res.status(400).json({ error: "Event is no longer available" });
+      if (event.status === "completed" || event.status === "cancelled" || event.status === "confirmed") {
+        return res.status(400).json({ error: "Event is no longer available for booking" });
       }
 
       if (event.currentAttendees + quantity > event.maxAttendees) {
