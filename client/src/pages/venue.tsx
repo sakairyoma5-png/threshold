@@ -624,6 +624,23 @@ export default function Venue() {
                   )} />
                 </div>
 
+                <div className="grid grid-cols-2 gap-4">
+                  <FormField control={form.control} name="themeFood" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="font-body text-sm">テーマフード</FormLabel>
+                      <FormControl><Input {...field} placeholder="例：無花果とゴルゴンゾーラのタルト" className="font-body" data-testid="input-event-food" /></FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                  <FormField control={form.control} name="themeDrink" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="font-body text-sm">テーマドリンク</FormLabel>
+                      <FormControl><Input {...field} placeholder="例：ロシアンティー × ウォッカ" className="font-body" data-testid="input-event-drink" /></FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                </div>
+
                 <div className="flex justify-end gap-2 pt-4">
                   <Button type="button" variant="outline" onClick={() => { setDialogOpen(false); setSelectedWish(null); }} data-testid="button-event-cancel">
                     キャンセル
