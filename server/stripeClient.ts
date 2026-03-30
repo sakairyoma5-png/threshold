@@ -48,7 +48,7 @@ async function getCredentials() {
 export async function getUncachableStripeClient(): Promise<Stripe> {
   const { secretKey } = await getCredentials();
   return new Stripe(secretKey, {
-    apiVersion: '2025-05-28.basil' as any,
+    apiVersion: '2025-05-28.basil',
   });
 }
 
