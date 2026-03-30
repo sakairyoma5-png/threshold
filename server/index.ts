@@ -81,7 +81,14 @@ app.use((req, res, next) => {
     if (path.startsWith("/api")) {
       let logLine = `${req.method} ${path} ${res.statusCode} in ${duration}ms`;
       if (capturedJsonResponse) {
-        logLine += ` :: ${JSON.stringify(capturedJsonResponse)}`;
+        // Redact sensitive payment fields from logs
+        const SENSITIVE_KEYS = new Set(["clientSecret", "secret", "stripePaymentIntentId"]);
+        const safeBody = Object.fromEntries(
+          Object.entries(capturedJsonResponse).map(([k, v]) =>
+            SENSITIVE_KEYS.has(k) ? [k, "[REDACTED]"] : [k, v]
+          )
+        );
+        logLine += ` :: ${JSON.stringify(safeBody)}`;
       }
 
       log(logLine);
