@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useParams, useLocation } from "wouter";
 import { motion } from "framer-motion";
@@ -142,6 +142,29 @@ function PaymentForm({
       </div>
     </form>
   );
+}
+
+// Guard component: awaits stripePromise and shows error state if Stripe is unavailable
+function StripeKeyGuard({ stripePromise, onUnavailable, children }: {
+  stripePromise: Promise<Stripe | null>;
+  onUnavailable: () => void;
+  children: ReactNode;
+}) {
+  const [stripeAvailable, setStripeAvailable] = useState<boolean | null>(null);
+  useEffect(() => {
+    stripePromise.then((s) => setStripeAvailable(s !== null));
+  }, [stripePromise]);
+
+  if (stripeAvailable === null) return (
+    <div className="py-4 text-sm text-muted-foreground font-body">決済システムを接続中...</div>
+  );
+  if (!stripeAvailable) return (
+    <div className="space-y-3 py-4">
+      <p className="font-body text-sm text-destructive">決済システムに接続できませんでした。</p>
+      <Button variant="outline" size="sm" onClick={onUnavailable}>閉じる</Button>
+    </div>
+  );
+  return <>{children}</>;
 }
 
 export default function EventDetail() {
@@ -489,17 +512,19 @@ export default function EventDetail() {
           </DialogHeader>
 
           {bookingDialog && stripePromise ? (
-            <Elements stripe={stripePromise} options={{ clientSecret: bookingDialog.clientSecret }}>
-              <PaymentForm
-                clientSecret={bookingDialog.clientSecret}
-                eventTitle={event.title}
-                tier={bookingDialog.tier}
-                price={bookingDialog.price}
-                eventId={event.id}
-                onSuccess={handleBookingSuccess}
-                onCancel={() => setBookingDialog(null)}
-              />
-            </Elements>
+            <StripeKeyGuard stripePromise={stripePromise} onUnavailable={() => setBookingDialog(null)}>
+              <Elements stripe={stripePromise} options={{ clientSecret: bookingDialog.clientSecret }}>
+                <PaymentForm
+                  clientSecret={bookingDialog.clientSecret}
+                  eventTitle={event.title}
+                  tier={bookingDialog.tier}
+                  price={bookingDialog.price}
+                  eventId={event.id}
+                  onSuccess={handleBookingSuccess}
+                  onCancel={() => setBookingDialog(null)}
+                />
+              </Elements>
+            </StripeKeyGuard>
           ) : bookingDialog ? (
             <div className="space-y-4">
               <p className="font-body text-sm text-muted-foreground">
