@@ -278,12 +278,12 @@ export async function registerRoutes(
         // Auto-capture all authorized PaymentIntents now that threshold is met
         try {
           const stripe = await getUncachableStripeClient();
-          const eventBookings = await storage.getBookingsByEvent(eventId);
+          const eventBookings = await storage.getPendingBookingsByEvent(eventId);
           let capturedCount = 0;
           let failedCount = 0;
 
           for (const b of eventBookings) {
-            if (!b.stripePaymentIntentId || b.status !== "pending") continue;
+            if (!b.stripePaymentIntentId) continue;
             try {
               await stripe.paymentIntents.capture(b.stripePaymentIntentId as string);
               await storage.updateBookingStatus(b.id, "confirmed");
@@ -332,7 +332,7 @@ export async function registerRoutes(
       }
 
       const stripe = await getUncachableStripeClient();
-      const eventBookings = await storage.getBookingsByEvent(eventId);
+      const eventBookings = await storage.getPendingBookingsByEvent(eventId);
 
       let captured = 0;
       let failed = 0;
@@ -390,7 +390,16 @@ export async function registerRoutes(
       }
 
       const stripe = await getUncachableStripeClient();
-      const eventBookings = await storage.getBookingsByEvent(eventId);
+      const eventBookings = await storage.getAllActiveBookingsByEvent(eventId);
+
+      // Refuse to cancel if any bookings are already confirmed (already charged)
+      const alreadyCaptured = eventBookings.filter(b => b.status === "confirmed");
+      if (alreadyCaptured.length > 0) {
+        return res.status(400).json({
+          error: "一部の予約は既に決済確定済みです。キャンセルする前に返金処理が必要です。",
+          confirmedCount: alreadyCaptured.length,
+        });
+      }
 
       let cancelled = 0;
       let failed = 0;

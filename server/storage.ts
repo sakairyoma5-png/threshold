@@ -64,7 +64,8 @@ export interface IStorage {
   updateVenueProfile(userId: string, data: { venueName?: string; venueDescription?: string; venueAddress?: string; venueArea?: string; venueImageUrl?: string }): Promise<any>;
   getVenueOwners(): Promise<any[]>;
   updateUserStripeCustomerId(userId: string, stripeCustomerId: string): Promise<void>;
-  getBookingsByEvent(eventId: number): Promise<Booking[]>;
+  getPendingBookingsByEvent(eventId: number): Promise<Booking[]>;
+  getAllActiveBookingsByEvent(eventId: number): Promise<Booking[]>;
   getExistingBooking(userId: string, eventId: number): Promise<Booking | undefined>;
   updateBookingPaymentIntent(bookingId: number, stripePaymentIntentId: string): Promise<void>;
 
@@ -291,12 +292,22 @@ export class DatabaseStorage implements IStorage {
   }
 
   async updateUserStripeCustomerId(userId: string, stripeCustomerId: string): Promise<void> {
-    await db.update(users).set({ stripeCustomerId } as any).where(eq(users.id, userId));
+    await db.update(users).set({ stripeCustomerId: stripeCustomerId }).where(eq(users.id, userId));
   }
 
-  async getBookingsByEvent(eventId: number): Promise<Booking[]> {
+  async getPendingBookingsByEvent(eventId: number): Promise<Booking[]> {
     return db.select().from(bookings).where(
-      and(eq(bookings.eventId, eventId), eq(bookings.status, "pending" as any))
+      and(eq(bookings.eventId, eventId), eq(bookings.status, "pending" as Booking["status"]))
+    );
+  }
+
+  async getAllActiveBookingsByEvent(eventId: number): Promise<Booking[]> {
+    return db.select().from(bookings).where(
+      and(
+        eq(bookings.eventId, eventId),
+        ne(bookings.status, "cancelled"),
+        ne(bookings.status, "refunded"),
+      )
     );
   }
 
