@@ -234,13 +234,21 @@ export default function Admin() {
   const cancelPaymentsMutation = useMutation({
     mutationFn: async (eventId: number) => {
       const res = await apiRequest("POST", `/api/events/${eventId}/cancel-payments`, {});
-      return res.json() as Promise<{ cancelled: number; message: string }>;
+      return res.json() as Promise<{ cancelled: number; failed: number; eventCancelled: boolean; message: string }>;
     },
     onSuccess: (data) => {
-      toast({
-        title: "キャンセル完了",
-        description: `${data.cancelled}件の予約をキャンセルしました。`,
-      });
+      if (data.failed > 0) {
+        toast({
+          title: "一部キャンセル失敗",
+          description: `${data.cancelled}件キャンセル、${data.failed}件失敗。イベントステータスは維持されます。`,
+          variant: "destructive",
+        });
+      } else {
+        toast({
+          title: "キャンセル完了",
+          description: `${data.cancelled}件の予約をキャンセルしました。`,
+        });
+      }
       queryClient.invalidateQueries({ queryKey: ["/api/events"] });
       queryClient.invalidateQueries({ queryKey: ["/api/admin/bookings"] });
     },

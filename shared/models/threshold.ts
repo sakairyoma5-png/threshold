@@ -200,6 +200,7 @@ export const insertWishVoteSchema = createInsertSchema(wishVotes).omit({
 
 export type Event = typeof events.$inferSelect;
 export type InsertEvent = z.infer<typeof insertEventSchema>;
+export type EventStatus = "draft" | "open" | "threshold_met" | "confirmed" | "completed" | "cancelled";
 export type Booking = typeof bookings.$inferSelect;
 export type InsertBooking = z.infer<typeof insertBookingSchema>;
 export type Favorite = typeof favorites.$inferSelect;
