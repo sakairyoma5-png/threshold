@@ -6,16 +6,24 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useTheme } from "@/components/theme-provider";
 import { useAuth } from "@/hooks/use-auth";
+import { useQuery } from "@tanstack/react-query";
+import type { Notification } from "@shared/models/threshold";
 
 export function Navbar() {
   const { theme, toggleTheme } = useTheme();
   const { user, isAuthenticated } = useAuth();
   const [location] = useLocation();
+
+  const { data: notifications } = useQuery<Notification[]>({
+    queryKey: ["/api/notifications"],
+    enabled: isAuthenticated,
+    refetchInterval: 60000,
+  });
+  const unreadCount = notifications?.filter((n) => !n.isRead).length ?? 0;
   const navLinks = [
     { href: "/", label: "ホーム" },
     { href: "/events", label: "イベント" },
@@ -91,8 +99,11 @@ export function Navbar() {
             {isAuthenticated ? (
               <>
                 <Link href="/notifications">
-                  <Button size="icon" variant="ghost" data-testid="button-notifications">
+                  <Button size="icon" variant="ghost" data-testid="button-notifications" className="relative">
                     <Bell className="w-4 h-4" />
+                    {unreadCount > 0 && (
+                      <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full" data-testid="badge-unread-notifications" />
+                    )}
                   </Button>
                 </Link>
 
