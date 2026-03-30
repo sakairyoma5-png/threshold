@@ -123,6 +123,8 @@ export const insertEventSchema = createInsertSchema(events).omit({
   id: true,
   currentAttendees: true,
   createdAt: true,
+}).extend({
+  date: z.coerce.date(),
 });
 
 export const insertBookingSchema = createInsertSchema(bookings).omit({
