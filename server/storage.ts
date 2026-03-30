@@ -13,7 +13,7 @@ import {
 } from "@shared/schema";
 import { users } from "@shared/schema";
 import { db } from "./db";
-import { eq, desc, and, sql } from "drizzle-orm";
+import { eq, desc, and, ne, sql } from "drizzle-orm";
 
 export interface IStorage {
   getEvents(): Promise<Event[]>;
@@ -292,8 +292,14 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getExistingBooking(userId: string, eventId: number): Promise<Booking | undefined> {
+    // Return the first active (non-cancelled, non-refunded) booking for this user/event
     const [booking] = await db.select().from(bookings).where(
-      and(eq(bookings.userId, userId), eq(bookings.eventId, eventId))
+      and(
+        eq(bookings.userId, userId),
+        eq(bookings.eventId, eventId),
+        ne(bookings.status, "cancelled"),
+        ne(bookings.status, "refunded"),
+      )
     );
     return booking || undefined;
   }
