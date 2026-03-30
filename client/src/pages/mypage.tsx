@@ -1,8 +1,8 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { useLocation, Link } from "wouter";
+import { useLocation } from "wouter";
 import { useEffect } from "react";
 import { motion } from "framer-motion";
-import { Calendar, Ticket, Heart, Bell, User, Store, MapPin, Clock, CheckCircle, XCircle } from "lucide-react";
+import { Ticket, Store, MapPin, Clock, CheckCircle, XCircle } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,7 +19,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { MOOD_LABELS, STATUS_LABELS, TIER_LABELS } from "@/lib/constants";
-import type { Booking, Event, Notification } from "@shared/models/threshold";
+import type { Booking, Event } from "@shared/models/threshold";
 
 interface BookingWithEvent extends Booking {
   event?: Event;
@@ -75,19 +75,9 @@ export default function MyPage() {
     enabled: isAuthenticated,
   });
 
-  const { data: notifications } = useQuery<Notification[]>({
-    queryKey: ["/api/notifications"],
-    enabled: isAuthenticated,
-  });
-
   const { data: venueApplication, isLoading: applicationLoading } = useQuery<VenueApplication | null>({
     queryKey: ["/api/venue-applications/mine"],
     enabled: isAuthenticated && user?.role === "user",
-  });
-
-  const markReadMutation = useMutation({
-    mutationFn: (id: number) => apiRequest("PATCH", `/api/notifications/${id}/read`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/notifications"] }),
   });
 
   const applyMutation = useMutation({
@@ -156,10 +146,6 @@ export default function MyPage() {
               <Ticket className="w-4 h-4 mr-2" />
               予約
             </TabsTrigger>
-            <TabsTrigger value="notifications" data-testid="tab-notifications">
-              <Bell className="w-4 h-4 mr-2" />
-              通知
-            </TabsTrigger>
           </TabsList>
 
           <TabsContent value="bookings" className="space-y-4">
@@ -211,52 +197,6 @@ export default function MyPage() {
             )}
           </TabsContent>
 
-          <TabsContent value="notifications" className="space-y-3">
-            {notifications && notifications.length > 0 ? (
-              notifications.map((notif) => (
-                <Card
-                  key={notif.id}
-                  className={`p-4 border-l-2 ${notif.isRead ? "opacity-60 border-l-border" : "border-l-primary"}`}
-                  data-testid={`card-notification-${notif.id}`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex-1 min-w-0">
-                      <h4 className="font-display text-sm font-semibold text-foreground mb-1">
-                        {notif.title}
-                      </h4>
-                      <p className="font-body text-xs text-muted-foreground">{notif.message}</p>
-                      <span className="font-body text-xs text-muted-foreground mt-2 block">
-                        {new Date(notif.createdAt).toLocaleDateString("ja-JP")}
-                      </span>
-                      {notif.eventId && (
-                        <Link href={`/events/${notif.eventId}`}>
-                          <span className="font-body text-xs text-primary mt-2 block hover:underline cursor-pointer" data-testid={`link-notification-event-${notif.id}`}>
-                            イベントを見る →
-                          </span>
-                        </Link>
-                      )}
-                    </div>
-                    {!notif.isRead && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="text-xs text-muted-foreground shrink-0"
-                        onClick={() => markReadMutation.mutate(notif.id)}
-                        data-testid={`button-mark-read-${notif.id}`}
-                      >
-                        既読
-                      </Button>
-                    )}
-                  </div>
-                </Card>
-              ))
-            ) : (
-              <div className="text-center py-12">
-                <Bell className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
-                <p className="font-body text-sm text-muted-foreground" data-testid="text-no-notifications">通知はありません</p>
-              </div>
-            )}
-          </TabsContent>
         </Tabs>
 
         {user?.role === "user" && (

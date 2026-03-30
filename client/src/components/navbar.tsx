@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Moon, Sun, Bell, User, LogOut, Shield, Store } from "lucide-react";
+import { Moon, Sun, Bell, LogOut, Shield, Store } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -49,6 +49,32 @@ export function Navbar() {
                   </Button>
                 </Link>
               ))}
+              {isAuthenticated && (user?.role === "venue" || user?.role === "admin") && (
+                <Link href="/venue">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    data-testid="link-nav-venue"
+                    className={`font-body text-sm ${location === "/venue" ? "text-foreground" : "text-muted-foreground"}`}
+                  >
+                    <Store className="w-3.5 h-3.5 mr-1" />
+                    店舗
+                  </Button>
+                </Link>
+              )}
+              {isAuthenticated && user?.role === "admin" && (
+                <Link href="/admin">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    data-testid="link-nav-admin"
+                    className={`font-body text-sm ${location === "/admin" ? "text-foreground" : "text-muted-foreground"}`}
+                  >
+                    <Shield className="w-3.5 h-3.5 mr-1" />
+                    管理
+                  </Button>
+                </Link>
+              )}
             </div>
           </div>
 
@@ -70,41 +96,24 @@ export function Navbar() {
                   </Button>
                 </Link>
 
+                <Link href="/mypage" data-testid="link-mypage">
+                  <Button variant="ghost" size="icon" className="rounded-full">
+                    <Avatar className="w-7 h-7">
+                      <AvatarImage src={user?.profileImageUrl || undefined} />
+                      <AvatarFallback className="text-xs bg-primary text-primary-foreground">
+                        {user?.firstName?.[0] || user?.email?.[0]?.toUpperCase() || "U"}
+                      </AvatarFallback>
+                    </Avatar>
+                  </Button>
+                </Link>
+
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon" data-testid="button-user-menu">
-                      <Avatar className="w-7 h-7">
-                        <AvatarImage src={user?.profileImageUrl || undefined} />
-                        <AvatarFallback className="text-xs bg-primary text-primary-foreground">
-                          {user?.firstName?.[0] || user?.email?.[0]?.toUpperCase() || "U"}
-                        </AvatarFallback>
-                      </Avatar>
+                    <Button variant="ghost" size="icon" data-testid="button-user-menu" className="w-7 h-7">
+                      <LogOut className="w-3.5 h-3.5 text-muted-foreground" />
                     </Button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-48">
-                    <Link href="/mypage">
-                      <DropdownMenuItem data-testid="link-mypage" className="cursor-pointer">
-                        <User className="w-4 h-4 mr-2" />
-                        マイページ
-                      </DropdownMenuItem>
-                    </Link>
-                    {(user?.role === "venue" || user?.role === "admin") && (
-                      <Link href="/venue">
-                        <DropdownMenuItem data-testid="link-venue" className="cursor-pointer">
-                          <Store className="w-4 h-4 mr-2" />
-                          店舗ダッシュボード
-                        </DropdownMenuItem>
-                      </Link>
-                    )}
-                    {user?.role === "admin" && (
-                      <Link href="/admin">
-                        <DropdownMenuItem data-testid="link-admin" className="cursor-pointer">
-                          <Shield className="w-4 h-4 mr-2" />
-                          管理画面
-                        </DropdownMenuItem>
-                      </Link>
-                    )}
-                    <DropdownMenuSeparator />
+                  <DropdownMenuContent align="end" className="w-40">
                     <DropdownMenuItem
                       data-testid="button-logout"
                       className="cursor-pointer"
