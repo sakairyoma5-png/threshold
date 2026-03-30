@@ -1,7 +1,7 @@
 import {
   events, bookings, favorites, notifications, foodVendors, eventFoodMappings,
   wishes, wishVotes, venueApplications,
-  type Event, type InsertEvent,
+  type Event, type InsertEvent, type EventStatus,
   type Booking, type InsertBooking,
   type Favorite, type InsertFavorite,
   type Notification, type InsertNotification,
@@ -21,6 +21,7 @@ export interface IStorage {
   getEventsByMood(mood: string): Promise<Event[]>;
   createEvent(event: InsertEvent): Promise<Event>;
   updateEvent(id: number, data: Partial<InsertEvent>): Promise<Event | undefined>;
+  updateEventStatus(id: number, status: EventStatus): Promise<Event | undefined>;
   updateEventAttendees(id: number, delta: number): Promise<Event | undefined>;
 
   getBookings(userId: string): Promise<(Booking & { event?: Event })[]>;
@@ -94,6 +95,14 @@ export class DatabaseStorage implements IStorage {
 
   async updateEvent(id: number, data: Partial<InsertEvent>): Promise<Event | undefined> {
     const [updated] = await db.update(events).set(data).where(eq(events.id, id)).returning();
+    return updated || undefined;
+  }
+
+  async updateEventStatus(id: number, status: EventStatus): Promise<Event | undefined> {
+    const [updated] = await db.update(events)
+      .set({ status: status as Event["status"] })
+      .where(eq(events.id, id))
+      .returning();
     return updated || undefined;
   }
 

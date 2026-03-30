@@ -266,6 +266,7 @@ export async function registerRoutes(
       const updatedEvent = await storage.updateEventAttendees(eventId, quantity);
 
       if (updatedEvent && updatedEvent.status === "threshold_met") {
+        // Notify the booking user that the event threshold was reached
         await storage.createNotification({
           userId,
           eventId,
@@ -273,6 +274,40 @@ export async function registerRoutes(
           message: `「${updatedEvent.title}」が成立しました。あなたの参加で、夜が誕生しました。`,
           isRead: false,
         });
+
+        // Auto-capture all authorized PaymentIntents now that threshold is met
+        try {
+          const stripe = await getUncachableStripeClient();
+          const eventBookings = await storage.getBookingsByEvent(eventId);
+          let capturedCount = 0;
+          let failedCount = 0;
+
+          for (const b of eventBookings) {
+            if (!b.stripePaymentIntentId || b.status !== "pending") continue;
+            try {
+              await stripe.paymentIntents.capture(b.stripePaymentIntentId as string);
+              await storage.updateBookingStatus(b.id, "confirmed");
+              capturedCount++;
+              await storage.createNotification({
+                userId: b.userId,
+                eventId,
+                title: "決済が完了しました",
+                message: `「${updatedEvent.title}」の決済が完了しました。イベントをお楽しみください！`,
+                isRead: false,
+              });
+            } catch (captureErr: any) {
+              console.error(`Auto-capture failed for booking ${b.id}:`, captureErr.message);
+              failedCount++;
+            }
+          }
+
+          // Confirm the event only when all captures succeed
+          if (failedCount === 0 && capturedCount > 0) {
+            await storage.updateEventStatus(eventId, "confirmed");
+          }
+        } catch (autoCapErr: any) {
+          console.error("Auto-capture process error:", autoCapErr.message);
+        }
       }
 
       res.status(201).json(booking);
@@ -330,7 +365,7 @@ export async function registerRoutes(
 
       // Only confirm the event if all captures succeeded (no failures)
       if (failed === 0 && captured > 0) {
-        await storage.updateEvent(eventId, { status: "confirmed" as any });
+        await storage.updateEventStatus(eventId, "confirmed");
       }
 
       res.json({ captured, failed, errors, eventConfirmed: failed === 0 && captured > 0 });
@@ -384,9 +419,12 @@ export async function registerRoutes(
         }
       }
 
-      await storage.updateEvent(eventId, { status: "cancelled" as any });
+      // Only cancel the event if all payment cancellations succeeded (no failures)
+      if (failed === 0) {
+        await storage.updateEventStatus(eventId, "cancelled");
+      }
 
-      res.json({ cancelled, failed });
+      res.json({ cancelled, failed, eventCancelled: failed === 0 });
     } catch (error: any) {
       console.error("Error cancelling payments:", error);
       res.status(500).json({ error: "決済のキャンセルに失敗しました" });
