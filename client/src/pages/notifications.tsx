@@ -2,6 +2,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { motion } from "framer-motion";
 import { Bell, Check } from "lucide-react";
+import { Link } from "wouter";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -65,7 +66,7 @@ export default function Notifications() {
                   transition={{ delay: index * 0.05 }}
                 >
                   <Card
-                    className={`p-4 ${notif.isRead ? "opacity-60" : ""}`}
+                    className={`p-4 border-l-2 ${notif.isRead ? "opacity-60 border-l-border" : "border-l-primary"}`}
                     data-testid={`notification-${notif.id}`}
                   >
                     <div className="flex items-start justify-between gap-3">
@@ -81,6 +82,13 @@ export default function Notifications() {
                             month: "long", day: "numeric", hour: "2-digit", minute: "2-digit",
                           })}
                         </span>
+                        {notif.eventId && (
+                          <Link href={`/events/${notif.eventId}`}>
+                            <span className="font-body text-xs text-primary mt-2 block hover:underline cursor-pointer" data-testid={`link-notification-event-${notif.id}`}>
+                              イベントを見る →
+                            </span>
+                          </Link>
+                        )}
                       </div>
                       {!notif.isRead && (
                         <Button
