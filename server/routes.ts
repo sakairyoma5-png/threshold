@@ -7,6 +7,7 @@ import { z } from "zod";
 import OpenAI from "openai";
 import { registerChatRoutes } from "./replit_integrations/chat";
 import { seedDatabase } from "./seed";
+import { getUncachableStripeClient } from "./stripeClient";
 
 function requireRole(...roles: string[]) {
   return async (req: Request, res: Response, next: NextFunction) => {
@@ -26,6 +27,14 @@ const openai = new OpenAI({
 });
 
 const bookingRequestSchema = z.object({
+  eventId: z.number(),
+  tier: z.enum(["standard", "premium", "vip"]).default("standard"),
+  quantity: z.number().min(1).default(1),
+  totalPrice: z.number().min(0),
+  stripePaymentIntentId: z.string().optional(),
+});
+
+const paymentIntentRequestSchema = z.object({
   eventId: z.number(),
   tier: z.enum(["standard", "premium", "vip"]).default("standard"),
   quantity: z.number().min(1).default(1),
@@ -103,6 +112,65 @@ export async function registerRoutes(
     }
   });
 
+  // Create PaymentIntent for a booking (仮予約 - authorization hold only)
+  app.post("/api/bookings/payment-intent", isAuthenticated, async (req, res) => {
+    try {
+      const userId = (req.user as any)?.claims?.sub;
+      if (!userId) return res.status(401).json({ error: "Unauthorized" });
+
+      const parsed = paymentIntentRequestSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid request data", details: parsed.error.flatten() });
+      }
+
+      const { eventId, quantity, totalPrice } = parsed.data;
+      const event = await storage.getEvent(eventId);
+      if (!event) return res.status(404).json({ error: "Event not found" });
+
+      if (event.status === "completed" || event.status === "cancelled") {
+        return res.status(400).json({ error: "Event is no longer available" });
+      }
+
+      if (event.currentAttendees + quantity > event.maxAttendees) {
+        return res.status(400).json({ error: "Not enough seats available" });
+      }
+
+      // Check for existing non-cancelled booking
+      const existingBooking = await storage.getExistingBooking(userId, eventId);
+      if (existingBooking && existingBooking.status !== "cancelled") {
+        return res.status(400).json({ error: "既にこのイベントを予約済みです" });
+      }
+
+      const stripe = await getUncachableStripeClient();
+      const user = await storage.getUser(userId);
+
+      // Create or get Stripe customer
+      let customerId = user?.stripeCustomerId;
+      if (!customerId) {
+        const customer = await stripe.customers.create({
+          email: user?.email || undefined,
+          metadata: { userId },
+        });
+        customerId = customer.id;
+        await storage.updateUserStripeCustomerId(userId, customerId);
+      }
+
+      // Create PaymentIntent with manual capture (仮押さえ - no charge yet)
+      const paymentIntent = await stripe.paymentIntents.create({
+        amount: totalPrice,
+        currency: 'jpy',
+        capture_method: 'manual',
+        customer: customerId,
+        metadata: { userId, eventId: String(eventId) },
+      });
+
+      res.json({ clientSecret: paymentIntent.client_secret, paymentIntentId: paymentIntent.id });
+    } catch (error: any) {
+      console.error("Error creating payment intent:", error);
+      res.status(500).json({ error: "決済の準備に失敗しました" });
+    }
+  });
+
   app.post("/api/bookings", isAuthenticated, async (req, res) => {
     try {
       const userId = (req.user as any)?.claims?.sub;
@@ -113,7 +181,14 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Invalid booking data", details: parsed.error.flatten() });
       }
 
-      const { eventId, tier, quantity, totalPrice } = parsed.data;
+      const { eventId, tier, quantity, totalPrice, stripePaymentIntentId } = parsed.data;
+
+      // Dedup: check for existing non-cancelled booking
+      const existingBooking = await storage.getExistingBooking(userId, eventId);
+      if (existingBooking && existingBooking.status !== "cancelled") {
+        return res.status(400).json({ error: "既にこのイベントを予約済みです" });
+      }
+
       const event = await storage.getEvent(eventId);
       if (!event) return res.status(404).json({ error: "Event not found" });
 
@@ -132,7 +207,8 @@ export async function registerRoutes(
         status: "pending",
         quantity,
         totalPrice,
-      });
+        stripePaymentIntentId: stripePaymentIntentId || null,
+      } as any);
 
       const updatedEvent = await storage.updateEventAttendees(eventId, quantity);
 
@@ -150,6 +226,102 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error creating booking:", error);
       res.status(500).json({ error: "Failed to create booking" });
+    }
+  });
+
+  // Capture payments for all bookings of an event (成立後課金)
+  app.post("/api/events/:id/capture-payments", isAuthenticated, requireRole("admin"), async (req, res) => {
+    try {
+      const eventId = parseInt(req.params.id);
+      if (isNaN(eventId)) return res.status(400).json({ error: "Invalid event ID" });
+
+      const event = await storage.getEvent(eventId);
+      if (!event) return res.status(404).json({ error: "Event not found" });
+
+      const stripe = await getUncachableStripeClient();
+      const eventBookings = await storage.getBookingsByEvent(eventId);
+
+      let captured = 0;
+      let failed = 0;
+      const errors: string[] = [];
+
+      for (const booking of eventBookings) {
+        if (!booking.stripePaymentIntentId) continue;
+        try {
+          await stripe.paymentIntents.capture(booking.stripePaymentIntentId as string);
+          await storage.updateBookingStatus(booking.id, "confirmed");
+          captured++;
+
+          // Notify the user that payment was captured
+          await storage.createNotification({
+            userId: booking.userId,
+            eventId,
+            title: "決済が完了しました",
+            message: `「${event.title}」の決済が完了しました。イベントをお楽しみください！`,
+            isRead: false,
+          });
+        } catch (err: any) {
+          console.error(`Failed to capture payment for booking ${booking.id}:`, err.message);
+          errors.push(`Booking ${booking.id}: ${err.message}`);
+          failed++;
+        }
+      }
+
+      // Update event status to confirmed
+      await storage.updateEvent(eventId, { status: "confirmed" as any });
+
+      res.json({ captured, failed, errors });
+    } catch (error: any) {
+      console.error("Error capturing payments:", error);
+      res.status(500).json({ error: "決済の確定に失敗しました" });
+    }
+  });
+
+  // Cancel payments for all bookings of an event (未達成キャンセル)
+  app.post("/api/events/:id/cancel-payments", isAuthenticated, requireRole("admin"), async (req, res) => {
+    try {
+      const eventId = parseInt(req.params.id);
+      if (isNaN(eventId)) return res.status(400).json({ error: "Invalid event ID" });
+
+      const event = await storage.getEvent(eventId);
+      if (!event) return res.status(404).json({ error: "Event not found" });
+
+      const stripe = await getUncachableStripeClient();
+      const eventBookings = await storage.getBookingsByEvent(eventId);
+
+      let cancelled = 0;
+      let failed = 0;
+
+      for (const booking of eventBookings) {
+        if (!booking.stripePaymentIntentId) {
+          await storage.updateBookingStatus(booking.id, "cancelled");
+          cancelled++;
+          continue;
+        }
+        try {
+          await stripe.paymentIntents.cancel(booking.stripePaymentIntentId as string);
+          await storage.updateBookingStatus(booking.id, "cancelled");
+          cancelled++;
+
+          await storage.createNotification({
+            userId: booking.userId,
+            eventId,
+            title: "イベントがキャンセルされました",
+            message: `「${event.title}」は成立しませんでした。カードへの請求はありません。`,
+            isRead: false,
+          });
+        } catch (err: any) {
+          console.error(`Failed to cancel payment for booking ${booking.id}:`, err.message);
+          failed++;
+        }
+      }
+
+      await storage.updateEvent(eventId, { status: "cancelled" as any });
+
+      res.json({ cancelled, failed });
+    } catch (error: any) {
+      console.error("Error cancelling payments:", error);
+      res.status(500).json({ error: "決済のキャンセルに失敗しました" });
     }
   });
 
