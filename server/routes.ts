@@ -153,9 +153,9 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Not enough seats available" });
       }
 
-      // Check for existing non-cancelled booking
+      // Check for existing active booking (storage layer filters out cancelled/refunded)
       const existingBooking = await storage.getExistingBooking(userId, eventId);
-      if (existingBooking && existingBooking.status !== "cancelled") {
+      if (existingBooking) {
         return res.status(400).json({ error: "既にこのイベントを予約済みです" });
       }
 
@@ -204,9 +204,9 @@ export async function registerRoutes(
 
       const { eventId, tier, quantity, stripePaymentIntentId } = parsed.data;
 
-      // Dedup: check for existing non-cancelled booking
+      // Dedup: check for existing active booking (storage layer filters out cancelled/refunded)
       const existingBooking = await storage.getExistingBooking(userId, eventId);
-      if (existingBooking && existingBooking.status !== "cancelled") {
+      if (existingBooking) {
         return res.status(400).json({ error: "既にこのイベントを予約済みです" });
       }
 
@@ -291,6 +291,11 @@ export async function registerRoutes(
       const event = await storage.getEvent(eventId);
       if (!event) return res.status(404).json({ error: "Event not found" });
 
+      // Only allow capture for threshold_met events
+      if (event.status !== "threshold_met") {
+        return res.status(400).json({ error: "決済確定は閾値達成済みイベントにのみ実行できます" });
+      }
+
       const stripe = await getUncachableStripeClient();
       const eventBookings = await storage.getBookingsByEvent(eventId);
 
@@ -343,6 +348,11 @@ export async function registerRoutes(
 
       const event = await storage.getEvent(eventId);
       if (!event) return res.status(404).json({ error: "Event not found" });
+
+      // Only allow cancel for open or threshold_met events (not already confirmed/completed)
+      if (event.status === "confirmed" || event.status === "completed") {
+        return res.status(400).json({ error: "確定済みまたは完了済みのイベントはキャンセルできません" });
+      }
 
       const stripe = await getUncachableStripeClient();
       const eventBookings = await storage.getBookingsByEvent(eventId);
