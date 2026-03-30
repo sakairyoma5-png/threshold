@@ -1,5 +1,5 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { useLocation } from "wouter";
+import { useLocation, Link } from "wouter";
 import { useEffect } from "react";
 import { motion } from "framer-motion";
 import { Calendar, Ticket, Heart, Bell, User, Store, MapPin, Clock, CheckCircle, XCircle } from "lucide-react";
@@ -83,6 +83,11 @@ export default function MyPage() {
   const { data: venueApplication, isLoading: applicationLoading } = useQuery<VenueApplication | null>({
     queryKey: ["/api/venue-applications/mine"],
     enabled: isAuthenticated && user?.role === "user",
+  });
+
+  const markReadMutation = useMutation({
+    mutationFn: (id: number) => apiRequest("PATCH", `/api/notifications/${id}/read`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/notifications"] }),
   });
 
   const applyMutation = useMutation({
@@ -211,16 +216,38 @@ export default function MyPage() {
               notifications.map((notif) => (
                 <Card
                   key={notif.id}
-                  className={`p-4 ${notif.isRead ? "opacity-60" : ""}`}
+                  className={`p-4 border-l-2 ${notif.isRead ? "opacity-60 border-l-border" : "border-l-primary"}`}
                   data-testid={`card-notification-${notif.id}`}
                 >
-                  <h4 className="font-display text-sm font-semibold text-foreground mb-1">
-                    {notif.title}
-                  </h4>
-                  <p className="font-body text-xs text-muted-foreground">{notif.message}</p>
-                  <span className="font-body text-xs text-muted-foreground mt-2 block">
-                    {new Date(notif.createdAt).toLocaleDateString("ja-JP")}
-                  </span>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex-1 min-w-0">
+                      <h4 className="font-display text-sm font-semibold text-foreground mb-1">
+                        {notif.title}
+                      </h4>
+                      <p className="font-body text-xs text-muted-foreground">{notif.message}</p>
+                      <span className="font-body text-xs text-muted-foreground mt-2 block">
+                        {new Date(notif.createdAt).toLocaleDateString("ja-JP")}
+                      </span>
+                      {notif.eventId && (
+                        <Link href={`/events/${notif.eventId}`}>
+                          <span className="font-body text-xs text-primary mt-2 block hover:underline cursor-pointer" data-testid={`link-notification-event-${notif.id}`}>
+                            イベントを見る →
+                          </span>
+                        </Link>
+                      )}
+                    </div>
+                    {!notif.isRead && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="text-xs text-muted-foreground shrink-0"
+                        onClick={() => markReadMutation.mutate(notif.id)}
+                        data-testid={`button-mark-read-${notif.id}`}
+                      >
+                        既読
+                      </Button>
+                    )}
+                  </div>
                 </Card>
               ))
             ) : (
