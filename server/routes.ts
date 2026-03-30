@@ -30,7 +30,7 @@ const bookingRequestSchema = z.object({
   eventId: z.number(),
   tier: z.enum(["standard", "premium", "vip"]).default("standard"),
   quantity: z.number().min(1).default(1),
-  totalPrice: z.number().min(0),
+  totalPrice: z.number().min(0).optional(),
   stripePaymentIntentId: z.string().optional(),
 });
 
@@ -38,7 +38,7 @@ const paymentIntentRequestSchema = z.object({
   eventId: z.number(),
   tier: z.enum(["standard", "premium", "vip"]).default("standard"),
   quantity: z.number().min(1).default(1),
-  totalPrice: z.number().min(0),
+  totalPrice: z.number().min(0).optional(),
 });
 
 const favoriteRequestSchema = z.object({
@@ -122,6 +122,14 @@ export async function registerRoutes(
     }
   });
 
+  // Compute authoritative price from event + tier + quantity
+  function computeAuthorativePrice(event: any, tier: string, quantity: number): number {
+    const unitPrice = tier === "vip" ? (event.vipPrice || event.standardPrice) :
+                      tier === "premium" ? (event.premiumPrice || event.standardPrice) :
+                      event.standardPrice;
+    return unitPrice * quantity;
+  }
+
   // Create PaymentIntent for a booking (仮予約 - authorization hold only)
   app.post("/api/bookings/payment-intent", isAuthenticated, async (req, res) => {
     try {
@@ -133,7 +141,7 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Invalid request data", details: parsed.error.flatten() });
       }
 
-      const { eventId, quantity, totalPrice } = parsed.data;
+      const { eventId, tier, quantity } = parsed.data;
       const event = await storage.getEvent(eventId);
       if (!event) return res.status(404).json({ error: "Event not found" });
 
@@ -151,6 +159,9 @@ export async function registerRoutes(
         return res.status(400).json({ error: "既にこのイベントを予約済みです" });
       }
 
+      // Compute authoritative price server-side (ignore client totalPrice)
+      const authorativeAmount = computeAuthorativePrice(event, tier, quantity);
+
       const stripe = await getUncachableStripeClient();
       const user = await storage.getUser(userId);
 
@@ -167,14 +178,14 @@ export async function registerRoutes(
 
       // Create PaymentIntent with manual capture (仮押さえ - no charge yet)
       const paymentIntent = await stripe.paymentIntents.create({
-        amount: totalPrice,
+        amount: authorativeAmount,
         currency: 'jpy',
         capture_method: 'manual',
         customer: customerId,
-        metadata: { userId, eventId: String(eventId) },
+        metadata: { userId, eventId: String(eventId), tier, quantity: String(quantity) },
       });
 
-      res.json({ clientSecret: paymentIntent.client_secret, paymentIntentId: paymentIntent.id });
+      res.json({ clientSecret: paymentIntent.client_secret, paymentIntentId: paymentIntent.id, amount: authorativeAmount });
     } catch (error: any) {
       console.error("Error creating payment intent:", error);
       res.status(500).json({ error: "決済の準備に失敗しました" });
@@ -191,7 +202,7 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Invalid booking data", details: parsed.error.flatten() });
       }
 
-      const { eventId, tier, quantity, totalPrice, stripePaymentIntentId } = parsed.data;
+      const { eventId, tier, quantity, stripePaymentIntentId } = parsed.data;
 
       // Dedup: check for existing non-cancelled booking
       const existingBooking = await storage.getExistingBooking(userId, eventId);
@@ -210,13 +221,47 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Not enough seats available" });
       }
 
+      // Compute authoritative price server-side
+      const authorativeAmount = computeAuthorativePrice(event, tier, quantity);
+
+      // Verify PaymentIntent if provided: must be authorized, belong to this user, correct amount
+      if (stripePaymentIntentId) {
+        const stripe = await getUncachableStripeClient();
+        const pi = await stripe.paymentIntents.retrieve(stripePaymentIntentId);
+
+        // Verify status is requires_capture (authorized but not yet captured)
+        if (pi.status !== "requires_capture") {
+          return res.status(400).json({ error: "PaymentIntentが有効なオーソリ状態ではありません" });
+        }
+
+        // Verify ownership: metadata.userId must match requesting user
+        if (pi.metadata?.userId !== userId) {
+          return res.status(403).json({ error: "この決済はあなたのものではありません" });
+        }
+
+        // Verify event and tier match
+        if (pi.metadata?.eventId !== String(eventId) || pi.metadata?.tier !== tier) {
+          return res.status(400).json({ error: "PaymentIntentの内容が予約内容と一致しません" });
+        }
+
+        // Verify amount and currency
+        if (pi.amount !== authorativeAmount || pi.currency !== 'jpy') {
+          return res.status(400).json({ error: "PaymentIntentの金額が一致しません" });
+        }
+
+        // Verify capture_method is manual
+        if (pi.capture_method !== "manual") {
+          return res.status(400).json({ error: "無効な決済方法です" });
+        }
+      }
+
       const booking = await storage.createBooking({
         userId,
         eventId,
         tier,
         status: "pending",
         quantity,
-        totalPrice,
+        totalPrice: authorativeAmount,
         stripePaymentIntentId: stripePaymentIntentId || null,
       } as any);
 

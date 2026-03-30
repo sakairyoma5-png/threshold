@@ -184,19 +184,19 @@ export default function EventDetail() {
         window.location.href = "/api/login";
         throw new Error("Not authenticated");
       }
-      const data = await apiRequest("POST", "/api/bookings/payment-intent", {
+      const res = await apiRequest("POST", "/api/bookings/payment-intent", {
         eventId: event!.id,
         tier,
         quantity: 1,
-        totalPrice: price,
       });
-      return { ...data, tier, price };
+      const data = await res.json();
+      return { clientSecret: data.clientSecret as string, paymentIntentId: data.paymentIntentId as string, amount: data.amount as number, tier, price };
     },
     onSuccess: (data) => {
       setBookingDialog({
         open: true,
         tier: data.tier,
-        price: data.price,
+        price: data.amount ?? data.price,
         clientSecret: data.clientSecret,
         paymentIntentId: data.paymentIntentId,
       });

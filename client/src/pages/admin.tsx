@@ -207,9 +207,10 @@ export default function Admin() {
 
   const capturePaymentsMutation = useMutation({
     mutationFn: async (eventId: number) => {
-      return apiRequest("POST", `/api/events/${eventId}/capture-payments`, {});
+      const res = await apiRequest("POST", `/api/events/${eventId}/capture-payments`, {});
+      return res.json() as Promise<{ captured: number; message: string }>;
     },
-    onSuccess: (data: any) => {
+    onSuccess: (data) => {
       toast({
         title: "決済確定完了",
         description: `${data.captured}件の決済を確定しました。`,
@@ -224,9 +225,10 @@ export default function Admin() {
 
   const cancelPaymentsMutation = useMutation({
     mutationFn: async (eventId: number) => {
-      return apiRequest("POST", `/api/events/${eventId}/cancel-payments`, {});
+      const res = await apiRequest("POST", `/api/events/${eventId}/cancel-payments`, {});
+      return res.json() as Promise<{ cancelled: number; message: string }>;
     },
-    onSuccess: (data: any) => {
+    onSuccess: (data) => {
       toast({
         title: "キャンセル完了",
         description: `${data.cancelled}件の予約をキャンセルしました。`,
