@@ -1,19 +1,147 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useParams, useLocation } from "wouter";
 import { motion } from "framer-motion";
-import { Calendar, MapPin, Clock, Users, Heart, Share2, ArrowLeft, Wine, UtensilsCrossed } from "lucide-react";
+import { Calendar, MapPin, Clock, Users, Heart, Share2, ArrowLeft, Wine, UtensilsCrossed, CreditCard, Lock, CheckCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { ThresholdProgress } from "@/components/threshold-progress";
-import { MOOD_LABELS, TIER_LABELS } from "@/lib/constants";
+import { MOOD_LABELS } from "@/lib/constants";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { Event } from "@shared/models/threshold";
+import { Elements, CardElement, useStripe, useElements } from "@stripe/react-stripe-js";
+import { stripePromise } from "@/lib/stripe";
+
+// Inner component that uses Stripe hooks (must be inside Elements provider)
+function PaymentForm({
+  clientSecret,
+  eventTitle,
+  tier,
+  price,
+  eventId,
+  onSuccess,
+  onCancel,
+}: {
+  clientSecret: string;
+  eventTitle: string;
+  tier: string;
+  price: number;
+  eventId: number;
+  onSuccess: () => void;
+  onCancel: () => void;
+}) {
+  const stripe = useStripe();
+  const elements = useElements();
+  const { toast } = useToast();
+  const [isPaying, setIsPaying] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!stripe || !elements) return;
+
+    setIsPaying(true);
+    const cardElement = elements.getElement(CardElement);
+    if (!cardElement) {
+      setIsPaying(false);
+      return;
+    }
+
+    const { error, paymentIntent } = await stripe.confirmCardPayment(clientSecret, {
+      payment_method: { card: cardElement },
+    });
+
+    if (error) {
+      toast({
+        title: "決済エラー",
+        description: error.message || "カード情報を確認してください",
+        variant: "destructive",
+      });
+      setIsPaying(false);
+      return;
+    }
+
+    if (paymentIntent && (paymentIntent.status === "requires_capture" || paymentIntent.status === "succeeded")) {
+      try {
+        await apiRequest("POST", "/api/bookings", {
+          eventId,
+          tier,
+          quantity: 1,
+          totalPrice: price,
+          stripePaymentIntentId: paymentIntent.id,
+        });
+        onSuccess();
+      } catch (bookingError: any) {
+        toast({
+          title: "予約エラー",
+          description: bookingError.message || "予約の記録に失敗しました",
+          variant: "destructive",
+        });
+      }
+    }
+
+    setIsPaying(false);
+  };
+
+  const tierLabel = tier === "vip" ? "VIP" : tier === "premium" ? "PREMIUM" : "STANDARD";
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-5">
+      <div className="bg-muted/50 rounded-lg p-4">
+        <div className="flex justify-between items-center mb-1">
+          <span className="font-body text-sm text-muted-foreground">プラン</span>
+          <span className="font-display text-sm font-semibold">{tierLabel}</span>
+        </div>
+        <div className="flex justify-between items-center">
+          <span className="font-body text-sm text-muted-foreground">金額</span>
+          <span className="font-display text-lg font-bold text-primary">¥{price.toLocaleString()}</span>
+        </div>
+        <p className="font-body text-xs text-muted-foreground mt-2">
+          ※ 今すぐカードを仮押さえします。イベント成立後に初めて引き落としが行われます。
+        </p>
+      </div>
+
+      <div>
+        <label className="font-body text-sm text-foreground mb-2 block">
+          <CreditCard className="w-4 h-4 inline mr-1 mb-0.5" />
+          カード情報
+        </label>
+        <div className="border border-border rounded-md p-3 bg-background">
+          <CardElement
+            options={{
+              style: {
+                base: {
+                  fontSize: "15px",
+                  color: "#fff",
+                  "::placeholder": { color: "#666" },
+                },
+              },
+            }}
+          />
+        </div>
+      </div>
+
+      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <Lock className="w-3 h-3" />
+        <span>SSL暗号化で安全に処理されます (Stripe)</span>
+      </div>
+
+      <div className="flex gap-3 pt-2">
+        <Button type="button" variant="outline" className="flex-1" onClick={onCancel} disabled={isPaying}>
+          キャンセル
+        </Button>
+        <Button type="submit" className="flex-1" disabled={!stripe || isPaying} data-testid="button-pay-submit">
+          {isPaying ? "処理中..." : "仮予約する"}
+        </Button>
+      </div>
+    </form>
+  );
+}
 
 export default function EventDetail() {
   const params = useParams<{ id: string }>();
@@ -21,33 +149,58 @@ export default function EventDetail() {
   const { user, isAuthenticated } = useAuth();
   const { toast } = useToast();
 
+  const [bookingDialog, setBookingDialog] = useState<{
+    open: boolean;
+    tier: string;
+    price: number;
+    clientSecret: string;
+    paymentIntentId: string;
+  } | null>(null);
+
+  const [bookingSuccess, setBookingSuccess] = useState(false);
+
   const { data: event, isLoading } = useQuery<Event>({
     queryKey: ["/api/events", params.id],
   });
 
-  const bookMutation = useMutation({
-    mutationFn: async (tier: string) => {
+  const { data: existingBookings = [] } = useQuery<any[]>({
+    queryKey: ["/api/bookings"],
+    enabled: isAuthenticated,
+  });
+
+  const existingBooking = existingBookings.find(
+    (b: any) => b.eventId === Number(params.id) && b.status !== "cancelled"
+  );
+
+  const paymentIntentMutation = useMutation({
+    mutationFn: async ({ tier, price }: { tier: string; price: number }) => {
       if (!isAuthenticated) {
         window.location.href = "/api/login";
-        return;
+        throw new Error("Not authenticated");
       }
-      const price = tier === "vip" ? event!.vipPrice :
-                    tier === "premium" ? event!.premiumPrice :
-                    event!.standardPrice;
-      return apiRequest("POST", "/api/bookings", {
+      const data = await apiRequest("POST", "/api/bookings/payment-intent", {
         eventId: event!.id,
         tier,
         quantity: 1,
         totalPrice: price,
       });
+      return { ...data, tier, price };
     },
-    onSuccess: () => {
-      toast({ title: "予約完了", description: "予約を受け付けました。" });
-      queryClient.invalidateQueries({ queryKey: ["/api/events", params.id] });
-      queryClient.invalidateQueries({ queryKey: ["/api/bookings"] });
+    onSuccess: (data) => {
+      setBookingDialog({
+        open: true,
+        tier: data.tier,
+        price: data.price,
+        clientSecret: data.clientSecret,
+        paymentIntentId: data.paymentIntentId,
+      });
     },
-    onError: () => {
-      toast({ title: "エラー", description: "予約できませんでした。", variant: "destructive" });
+    onError: (error: any) => {
+      toast({
+        title: "エラー",
+        description: error.message || "予約の準備に失敗しました",
+        variant: "destructive",
+      });
     },
   });
 
@@ -57,6 +210,17 @@ export default function EventDetail() {
       toast({ title: "お気に入りに追加しました" });
     },
   });
+
+  const handleBookingSuccess = () => {
+    setBookingDialog(null);
+    setBookingSuccess(true);
+    queryClient.invalidateQueries({ queryKey: ["/api/events", params.id] });
+    queryClient.invalidateQueries({ queryKey: ["/api/bookings"] });
+    toast({
+      title: "仮予約完了",
+      description: "カードを仮押さえしました。イベント成立後に引き落とされます。",
+    });
+  };
 
   useEffect(() => {
     document.title = event ? `${event.title} - THRESHOLD` : "THRESHOLD";
@@ -96,6 +260,9 @@ export default function EventDetail() {
     ...(event.premiumPrice ? [{ key: "premium", label: "PREMIUM", price: event.premiumPrice, seats: event.premiumSeats || 0, desc: "良い席で、より快適に" }] : []),
     ...(event.vipPrice ? [{ key: "vip", label: "VIP", price: event.vipPrice, seats: event.vipSeats || 0, desc: "特別席・限定特典つき" }] : []),
   ];
+
+  const isEventClosed = event.status === "completed" || event.status === "cancelled";
+  const isAlreadyBooked = !!existingBooking || bookingSuccess;
 
   return (
     <div className="min-h-screen bg-background">
@@ -224,31 +391,50 @@ export default function EventDetail() {
 
                 <Separator />
 
-                <div className="space-y-3">
-                  {tiers.map((tier) => (
-                    <div key={tier.key} className="space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <div>
-                          <p className="font-display text-sm font-semibold tracking-wider text-foreground">
-                            {tier.label}
-                          </p>
-                          <p className="font-body text-xs text-muted-foreground">{tier.desc}</p>
-                        </div>
-                        <span className="font-display text-lg font-bold text-foreground">
-                          ¥{tier.price?.toLocaleString()}
-                        </span>
-                      </div>
-                      <Button
-                        className="w-full"
-                        data-testid={`button-book-${tier.key}`}
-                        disabled={bookMutation.isPending || event.status === "completed" || event.status === "cancelled"}
-                        onClick={() => bookMutation.mutate(tier.key)}
-                      >
-                        {bookMutation.isPending ? "処理中..." : "予約する"}
-                      </Button>
+                {isAlreadyBooked ? (
+                  <div className="text-center space-y-3">
+                    <div className="flex items-center justify-center gap-2 text-green-500">
+                      <CheckCircle className="w-5 h-5" />
+                      <span className="font-body text-sm font-medium">予約済み</span>
                     </div>
-                  ))}
-                </div>
+                    <p className="font-body text-xs text-muted-foreground">
+                      イベント成立後にカードが引き落とされます
+                    </p>
+                    <Badge variant="outline" className="text-xs" data-testid="badge-booked">
+                      仮予約完了
+                    </Badge>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {tiers.map((tier) => (
+                      <div key={tier.key} className="space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <p className="font-display text-sm font-semibold tracking-wider text-foreground">
+                              {tier.label}
+                            </p>
+                            <p className="font-body text-xs text-muted-foreground">{tier.desc}</p>
+                          </div>
+                          <span className="font-display text-lg font-bold text-foreground">
+                            ¥{tier.price?.toLocaleString()}
+                          </span>
+                        </div>
+                        <Button
+                          className="w-full"
+                          data-testid={`button-book-${tier.key}`}
+                          disabled={paymentIntentMutation.isPending || isEventClosed}
+                          onClick={() => paymentIntentMutation.mutate({ tier: tier.key, price: tier.price! })}
+                        >
+                          <CreditCard className="w-4 h-4 mr-2" />
+                          {paymentIntentMutation.isPending ? "準備中..." : "予約する"}
+                        </Button>
+                      </div>
+                    ))}
+                    <p className="font-body text-xs text-muted-foreground text-center">
+                      カード仮押さえ。成立後に課金されます。
+                    </p>
+                  </div>
+                )}
               </Card>
 
               <div className="flex items-center gap-2">
@@ -280,6 +466,44 @@ export default function EventDetail() {
           </div>
         </motion.div>
       </div>
+
+      {/* Payment Dialog */}
+      <Dialog
+        open={bookingDialog?.open || false}
+        onOpenChange={(open) => {
+          if (!open) setBookingDialog(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md" data-testid="dialog-payment">
+          <DialogHeader>
+            <DialogTitle className="font-display">お支払い情報</DialogTitle>
+            <DialogDescription className="font-body text-sm">
+              「{event.title}」の仮予約。イベント成立後のみ引き落とされます。
+            </DialogDescription>
+          </DialogHeader>
+
+          {bookingDialog && stripePromise ? (
+            <Elements stripe={stripePromise} options={{ clientSecret: bookingDialog.clientSecret }}>
+              <PaymentForm
+                clientSecret={bookingDialog.clientSecret}
+                eventTitle={event.title}
+                tier={bookingDialog.tier}
+                price={bookingDialog.price}
+                eventId={event.id}
+                onSuccess={handleBookingSuccess}
+                onCancel={() => setBookingDialog(null)}
+              />
+            </Elements>
+          ) : bookingDialog && !stripePromise ? (
+            <div className="space-y-4">
+              <p className="font-body text-sm text-muted-foreground">
+                Stripeが設定されていません。管理者に連絡してください。
+              </p>
+              <Button variant="outline" onClick={() => setBookingDialog(null)}>閉じる</Button>
+            </div>
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

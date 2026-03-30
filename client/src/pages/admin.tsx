@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { Plus, Calendar, Users, TrendingUp, Ticket, Heart, Check, X as XIcon, Shield, ShieldCheck, Store } from "lucide-react";
+import { Plus, Calendar, Users, TrendingUp, Ticket, Heart, Check, X as XIcon, Shield, ShieldCheck, Store, CreditCard, Ban } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -202,6 +202,40 @@ export default function Admin() {
     },
     onError: () => {
       toast({ title: "エラー", description: "ロールの更新に失敗しました。", variant: "destructive" });
+    },
+  });
+
+  const capturePaymentsMutation = useMutation({
+    mutationFn: async (eventId: number) => {
+      return apiRequest("POST", `/api/events/${eventId}/capture-payments`, {});
+    },
+    onSuccess: (data: any) => {
+      toast({
+        title: "決済確定完了",
+        description: `${data.captured}件の決済を確定しました。`,
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/events"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/bookings"] });
+    },
+    onError: (error: any) => {
+      toast({ title: "エラー", description: error.message || "決済の確定に失敗しました", variant: "destructive" });
+    },
+  });
+
+  const cancelPaymentsMutation = useMutation({
+    mutationFn: async (eventId: number) => {
+      return apiRequest("POST", `/api/events/${eventId}/cancel-payments`, {});
+    },
+    onSuccess: (data: any) => {
+      toast({
+        title: "キャンセル完了",
+        description: `${data.cancelled}件の予約をキャンセルしました。`,
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/events"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/bookings"] });
+    },
+    onError: (error: any) => {
+      toast({ title: "エラー", description: error.message || "キャンセルに失敗しました", variant: "destructive" });
     },
   });
 
@@ -781,7 +815,7 @@ export default function Admin() {
                       </div>
                     </div>
                   </div>
-                  <div className="flex items-center gap-4">
+                  <div className="flex items-center gap-3 flex-wrap justify-end">
                     <div className="text-right">
                       <p className="font-body text-xs text-muted-foreground">参加者</p>
                       <p className="font-display text-sm font-bold text-foreground" data-testid={`text-attendees-${event.id}`}>
@@ -794,6 +828,39 @@ export default function Admin() {
                         {Math.round((event.currentAttendees / event.minAttendees) * 100)}%
                       </p>
                     </div>
+                    {event.status === "threshold_met" && (
+                      <div className="flex items-center gap-2">
+                        <Button
+                          size="sm"
+                          className="h-8 text-xs"
+                          data-testid={`button-capture-${event.id}`}
+                          disabled={capturePaymentsMutation.isPending || cancelPaymentsMutation.isPending}
+                          onClick={() => {
+                            if (confirm(`「${event.title}」の全予約者の決済を確定しますか？`)) {
+                              capturePaymentsMutation.mutate(event.id);
+                            }
+                          }}
+                        >
+                          <CreditCard className="w-3 h-3 mr-1" />
+                          決済確定
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          className="h-8 text-xs"
+                          data-testid={`button-cancel-${event.id}`}
+                          disabled={capturePaymentsMutation.isPending || cancelPaymentsMutation.isPending}
+                          onClick={() => {
+                            if (confirm(`「${event.title}」をキャンセルして全予約を取り消しますか？`)) {
+                              cancelPaymentsMutation.mutate(event.id);
+                            }
+                          }}
+                        >
+                          <Ban className="w-3 h-3 mr-1" />
+                          キャンセル
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 </div>
               </Card>

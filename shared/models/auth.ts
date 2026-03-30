@@ -29,6 +29,7 @@ export const users = pgTable("users", {
   venueAddress: varchar("venue_address"),
   venueArea: varchar("venue_area"),
   venueImageUrl: varchar("venue_image_url"),
+  stripeCustomerId: varchar("stripe_customer_id"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });

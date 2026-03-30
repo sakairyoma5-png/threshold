@@ -62,6 +62,10 @@ export interface IStorage {
   updateUserRole(userId: string, role: string): Promise<void>;
   updateVenueProfile(userId: string, data: { venueName?: string; venueDescription?: string; venueAddress?: string; venueArea?: string; venueImageUrl?: string }): Promise<any>;
   getVenueOwners(): Promise<any[]>;
+  updateUserStripeCustomerId(userId: string, stripeCustomerId: string): Promise<void>;
+  getBookingsByEvent(eventId: number): Promise<Booking[]>;
+  getExistingBooking(userId: string, eventId: number): Promise<Booking | undefined>;
+  updateBookingPaymentIntent(bookingId: number, stripePaymentIntentId: string): Promise<void>;
 
   createVenueApplication(app: InsertVenueApplication): Promise<VenueApplication>;
   getVenueApplications(): Promise<VenueApplication[]>;
@@ -275,6 +279,27 @@ export class DatabaseStorage implements IStorage {
 
   async getVenueOwners(): Promise<any[]> {
     return db.select().from(users).where(eq(users.role, "venue"));
+  }
+
+  async updateUserStripeCustomerId(userId: string, stripeCustomerId: string): Promise<void> {
+    await db.update(users).set({ stripeCustomerId } as any).where(eq(users.id, userId));
+  }
+
+  async getBookingsByEvent(eventId: number): Promise<Booking[]> {
+    return db.select().from(bookings).where(
+      and(eq(bookings.eventId, eventId), eq(bookings.status, "pending" as any))
+    );
+  }
+
+  async getExistingBooking(userId: string, eventId: number): Promise<Booking | undefined> {
+    const [booking] = await db.select().from(bookings).where(
+      and(eq(bookings.userId, userId), eq(bookings.eventId, eventId))
+    );
+    return booking || undefined;
+  }
+
+  async updateBookingPaymentIntent(bookingId: number, stripePaymentIntentId: string): Promise<void> {
+    await db.update(bookings).set({ stripePaymentIntentId } as any).where(eq(bookings.id, bookingId));
   }
 
   async createVenueApplication(app: InsertVenueApplication): Promise<VenueApplication> {
