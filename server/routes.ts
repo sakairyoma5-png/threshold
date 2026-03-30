@@ -31,7 +31,7 @@ const bookingRequestSchema = z.object({
   tier: z.enum(["standard", "premium", "vip"]).default("standard"),
   quantity: z.number().min(1).default(1),
   totalPrice: z.number().min(0).optional(),
-  stripePaymentIntentId: z.string().optional(),
+  stripePaymentIntentId: z.string().min(1),
 });
 
 const paymentIntentRequestSchema = z.object({
@@ -224,35 +224,33 @@ export async function registerRoutes(
       // Compute authoritative price server-side
       const authorativeAmount = computeAuthorativePrice(event, tier, quantity);
 
-      // Verify PaymentIntent if provided: must be authorized, belong to this user, correct amount
-      if (stripePaymentIntentId) {
-        const stripe = await getUncachableStripeClient();
-        const pi = await stripe.paymentIntents.retrieve(stripePaymentIntentId);
+      // Verify PaymentIntent: must be authorized, belong to this user, correct amount
+      const stripe = await getUncachableStripeClient();
+      const pi = await stripe.paymentIntents.retrieve(stripePaymentIntentId);
 
-        // Verify status is requires_capture (authorized but not yet captured)
-        if (pi.status !== "requires_capture") {
-          return res.status(400).json({ error: "PaymentIntentが有効なオーソリ状態ではありません" });
-        }
+      // Verify status is requires_capture (authorized but not yet captured)
+      if (pi.status !== "requires_capture") {
+        return res.status(400).json({ error: "PaymentIntentが有効なオーソリ状態ではありません" });
+      }
 
-        // Verify ownership: metadata.userId must match requesting user
-        if (pi.metadata?.userId !== userId) {
-          return res.status(403).json({ error: "この決済はあなたのものではありません" });
-        }
+      // Verify ownership: metadata.userId must match requesting user
+      if (pi.metadata?.userId !== userId) {
+        return res.status(403).json({ error: "この決済はあなたのものではありません" });
+      }
 
-        // Verify event and tier match
-        if (pi.metadata?.eventId !== String(eventId) || pi.metadata?.tier !== tier) {
-          return res.status(400).json({ error: "PaymentIntentの内容が予約内容と一致しません" });
-        }
+      // Verify event and tier match
+      if (pi.metadata?.eventId !== String(eventId) || pi.metadata?.tier !== tier) {
+        return res.status(400).json({ error: "PaymentIntentの内容が予約内容と一致しません" });
+      }
 
-        // Verify amount and currency
-        if (pi.amount !== authorativeAmount || pi.currency !== 'jpy') {
-          return res.status(400).json({ error: "PaymentIntentの金額が一致しません" });
-        }
+      // Verify amount and currency match authoritative server-computed price
+      if (pi.amount !== authorativeAmount || pi.currency !== 'jpy') {
+        return res.status(400).json({ error: "PaymentIntentの金額が一致しません" });
+      }
 
-        // Verify capture_method is manual
-        if (pi.capture_method !== "manual") {
-          return res.status(400).json({ error: "無効な決済方法です" });
-        }
+      // Verify capture_method is manual
+      if (pi.capture_method !== "manual") {
+        return res.status(400).json({ error: "無効な決済方法です" });
       }
 
       const booking = await storage.createBooking({
@@ -262,8 +260,8 @@ export async function registerRoutes(
         status: "pending",
         quantity,
         totalPrice: authorativeAmount,
-        stripePaymentIntentId: stripePaymentIntentId || null,
-      } as any);
+        stripePaymentIntentId,
+      });
 
       const updatedEvent = await storage.updateEventAttendees(eventId, quantity);
 
@@ -301,7 +299,10 @@ export async function registerRoutes(
       const errors: string[] = [];
 
       for (const booking of eventBookings) {
-        if (!booking.stripePaymentIntentId) continue;
+        if (!booking.stripePaymentIntentId) {
+          // Skip bookings without payment intent (edge case: free events or legacy data)
+          continue;
+        }
         try {
           await stripe.paymentIntents.capture(booking.stripePaymentIntentId as string);
           await storage.updateBookingStatus(booking.id, "confirmed");
@@ -322,10 +323,12 @@ export async function registerRoutes(
         }
       }
 
-      // Update event status to confirmed
-      await storage.updateEvent(eventId, { status: "confirmed" as any });
+      // Only confirm the event if all captures succeeded (no failures)
+      if (failed === 0 && captured > 0) {
+        await storage.updateEvent(eventId, { status: "confirmed" as any });
+      }
 
-      res.json({ captured, failed, errors });
+      res.json({ captured, failed, errors, eventConfirmed: failed === 0 && captured > 0 });
     } catch (error: any) {
       console.error("Error capturing payments:", error);
       res.status(500).json({ error: "決済の確定に失敗しました" });

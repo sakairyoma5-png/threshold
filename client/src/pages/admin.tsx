@@ -208,13 +208,21 @@ export default function Admin() {
   const capturePaymentsMutation = useMutation({
     mutationFn: async (eventId: number) => {
       const res = await apiRequest("POST", `/api/events/${eventId}/capture-payments`, {});
-      return res.json() as Promise<{ captured: number; message: string }>;
+      return res.json() as Promise<{ captured: number; failed: number; eventConfirmed: boolean; message: string }>;
     },
     onSuccess: (data) => {
-      toast({
-        title: "決済確定完了",
-        description: `${data.captured}件の決済を確定しました。`,
-      });
+      if (data.failed > 0) {
+        toast({
+          title: "一部決済失敗",
+          description: `${data.captured}件確定、${data.failed}件失敗。イベントは未確定のままです。`,
+          variant: "destructive",
+        });
+      } else {
+        toast({
+          title: "決済確定完了",
+          description: `${data.captured}件の決済を確定しました。`,
+        });
+      }
       queryClient.invalidateQueries({ queryKey: ["/api/events"] });
       queryClient.invalidateQueries({ queryKey: ["/api/admin/bookings"] });
     },
