@@ -11,6 +11,7 @@ Japanese-language demand-driven cultural experience platform where events are cr
 - Dark theme with gold accents, Playfair Display typography
 - WISH system: user voting, admin curation, venue event creation from wishes
 - AI Chat: conversational event recommendations via streaming SSE
+- Stripe 仮予約＋成立後課金 (Option C): PaymentIntent with capture_method:'manual' via Replit Stripe integration
 
 ## Project Architecture
 
@@ -26,6 +27,8 @@ Japanese-language demand-driven cultural experience platform where events are cr
 - **storage.ts**: Database CRUD operations via Drizzle ORM
 - **Auth**: Replit Auth integration (server/replit_integrations/auth/)
 - **Chat**: AI chat integration (server/replit_integrations/chat/) - streaming SSE with event context
+- **stripeClient.ts**: Stripe client via Replit connector API (getUncachableStripeClient, getStripePublishableKey, getStripeSync)
+- **webhookHandlers.ts**: Stripe webhook processing via StripeSync
 
 ### Shared (shared/)
 - **models/threshold.ts**: Events, bookings, favorites, notifications, food vendors, wishes, wish_votes, venue_applications
@@ -113,6 +116,20 @@ Japanese-language demand-driven cultural experience platform where events are cr
   - Navbar updated with "リクエスト" link and venue dashboard in user menu
   - Notification flow: wish approved/realized → voters notified
   - Seed data: 8 wishes (3 approved, 5 pending)
+- 2026-03-30: Stripe 仮予約＋成立後課金（Option C）実装
+  - Stripe Replit integration connected (sandbox) via connector API
+  - stripeClient.ts: credential fetch from Replit connectors API, getUncachableStripeClient / getStripePublishableKey / getStripeSync
+  - webhookHandlers.ts: StripeSync.processWebhook for event sync
+  - server/index.ts: Stripe schema migration (stripe-replit-sync), managed webhook setup, syncBackfill on startup; webhook route registered BEFORE express.json()
+  - DB schema: users.stripeCustomerId, bookings.stripePaymentIntentId
+  - POST /api/stripe/publishable-key: returns publishable key to frontend
+  - POST /api/bookings/payment-intent: creates PaymentIntent (capture_method:'manual', JPY) with Stripe Customer
+  - POST /api/bookings: accepts stripePaymentIntentId + duplicate booking check
+  - POST /api/events/:id/capture-payments: admin captures all bookings → notifies users
+  - POST /api/events/:id/cancel-payments: admin cancels all bookings → notifies users
+  - event-detail.tsx: Stripe Elements (CardElement) payment dialog, booking dedup/booked badge
+  - admin.tsx: "決済確定" / "キャンセル" buttons for threshold_met events
+  - client/src/lib/stripe.ts: dynamic publishable key fetch via /api/stripe/publishable-key
 - 2026-02-13: Initial full implementation
   - Database schema with events, bookings, favorites, notifications
   - All frontend pages with Framer Motion animations

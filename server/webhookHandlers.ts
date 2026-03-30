@@ -11,7 +11,7 @@ export class WebhookHandlers {
       );
     }
 
-    const sync = getStripeSync();
+    const sync = await getStripeSync();
     await sync.processWebhook(payload, signature);
   }
 }

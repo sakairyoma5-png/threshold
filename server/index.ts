@@ -99,9 +99,10 @@ async function initStripe() {
     return;
   }
 
+  const hasConnectorHost = !!process.env.REPLIT_CONNECTORS_HOSTNAME;
   const stripeKey = process.env.STRIPE_SECRET_KEY;
-  if (!stripeKey) {
-    console.warn('STRIPE_SECRET_KEY not set - skipping Stripe initialization');
+  if (!stripeKey && !hasConnectorHost) {
+    console.warn('Stripe not configured - skipping Stripe initialization');
     return;
   }
 
@@ -110,7 +111,7 @@ async function initStripe() {
     await runMigrations({ databaseUrl, schema: 'stripe' });
     log('Stripe schema ready');
 
-    const stripeSync = getStripeSync();
+    const stripeSync = await getStripeSync();
 
     const webhookBaseUrl = `https://${process.env.REPLIT_DOMAINS?.split(',')[0]}`;
     if (webhookBaseUrl && webhookBaseUrl !== 'https://undefined') {
